@@ -494,6 +494,65 @@ def _build_pruned_artifact_vocabulary(
     return sorted(relevant, key=str.casefold)
 
 
+PREDICATE_POLARITY_MAP: dict[str, str] = {
+    # PREVENTIVE
+    "blocks": "PREVENTIVE",
+    "denies": "PREVENTIVE",
+    "filters": "PREVENTIVE",
+    "terminates": "PREVENTIVE",
+    "evicts": "PREVENTIVE",
+    "prevents": "PREVENTIVE",
+    "quarantines": "PREVENTIVE",
+    "disables": "PREVENTIVE",
+    # RESTRICTIVE
+    "restricts": "RESTRICTIVE",
+    "hardens": "RESTRICTIVE",
+    "encrypts": "RESTRICTIVE",
+    "isolates": "RESTRICTIVE",
+    "verifies": "RESTRICTIVE",
+    "authenticates": "RESTRICTIVE",
+    "authorizes": "RESTRICTIVE",
+    "limits": "RESTRICTIVE",
+    "strengthens": "RESTRICTIVE",
+    "controls": "RESTRICTIVE",
+    "validates": "RESTRICTIVE",
+    "obfuscates": "RESTRICTIVE",
+    # DETECTIVE
+    "monitors": "DETECTIVE",
+    "analyzes": "DETECTIVE",
+    "evaluates": "DETECTIVE",
+    "observes": "DETECTIVE",
+    "records": "DETECTIVE",
+    "detects": "DETECTIVE",
+    "inspects": "DETECTIVE",
+    "audits": "DETECTIVE",
+    "identifies": "DETECTIVE",
+    "tracks": "DETECTIVE",
+    "measures": "DETECTIVE",
+    # RECOVERY
+    "restores": "RECOVERY",
+    "backs up": "RECOVERY",
+    "backs-up": "RECOVERY",
+    "recovers": "RECOVERY",
+    "rebuilds": "RECOVERY",
+}
+
+D3FEND_TACTIC_LABELS: frozenset[str] = frozenset({
+    "Model", "Harden", "Detect", "Isolate", "Deceive", "Evict", "Restore"
+})
+
+
+def classify_predicate_polarity(predicate_label: str) -> str:
+    """Classify a D3FEND object-property label into a deterministic polarity bucket."""
+    norm = predicate_label.strip().lower().replace("_", " ").replace("-", " ")
+    if norm in PREDICATE_POLARITY_MAP:
+        return PREDICATE_POLARITY_MAP[norm]
+    for key, polarity in PREDICATE_POLARITY_MAP.items():
+        if norm.startswith(key):
+            return polarity
+    return "OTHER"
+
+
 def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL) -> dict[str, Any]:
     """Merge D3FEND RDF and map exact defense labels and ATT&CK techniques to artifacts.
 

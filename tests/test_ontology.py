@@ -6,12 +6,35 @@ from rdflib.namespace import OWL
 from residual_severity.ontology import (
     CLASS_NAMES,
     DATATYPE_PROPERTY_NAMES,
+    D3FEND_TACTIC_LABELS,
     OBJECT_PROPERTY_NAMES,
     RS,
     build_initial_graph,
+    classify_predicate_polarity,
     create_schema,
     save_graph,
 )
+
+
+def test_classify_predicate_polarity_and_tactic_labels():
+    assert D3FEND_TACTIC_LABELS == {
+        "Model",
+        "Harden",
+        "Detect",
+        "Isolate",
+        "Deceive",
+        "Evict",
+        "Restore",
+    }
+    assert classify_predicate_polarity("blocks") == "PREVENTIVE"
+    assert classify_predicate_polarity("Filters") == "PREVENTIVE"
+    assert classify_predicate_polarity("encrypts") == "RESTRICTIVE"
+    assert classify_predicate_polarity("analyzes") == "DETECTIVE"
+    assert classify_predicate_polarity("backs-up") == "RECOVERY"
+    assert classify_predicate_polarity("backs_up") == "RECOVERY"
+    assert classify_predicate_polarity("may-monitor") == "OTHER"
+    assert classify_predicate_polarity("monitors_closely") == "DETECTIVE"
+    assert classify_predicate_polarity("unknown_rel") == "OTHER"
 
 
 def test_create_schema_includes_existing_and_extended_owl_properties():
