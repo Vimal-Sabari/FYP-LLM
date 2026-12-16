@@ -592,6 +592,81 @@ def _extract_d3fend_tactic(d3fend_graph: Graph, defense_uri: URIRef) -> str:
     return sorted(found_tactics)[0]
 
 
+_DEFENSE_STOP_LABELS: frozenset[str] = (
+    frozenset(
+        {
+            "Defensive Technique",
+            "Cyber Technique",
+            "Technique",
+            "Plan",
+            "D3FEND Core",
+            "Thing",
+        }
+    )
+    | D3FEND_TACTIC_LABELS
+)
+
+
+def _predicate_label(d3fend_graph: Graph, predicate: URIRef) -> str:
+    label = next(iter(d3fend_graph.objects(predicate, RDFS.label)), None)
+    return str(label or predicate).rsplit("#", 1)[-1].strip()
+
+
+def _extract_defense_relationships(
+    d3fend_graph: Graph,
+    term: URIRef,
+    artifact_names: dict[URIRef, str],
+) -> list[tuple[URIRef, str, URIRef]]:
+    """Collect (predicate_uri, predicate_label, artifact_uri) via direct, restriction, and parent links."""
+    seen_pairs: set[tuple[str, URIRef]] = set()
+    extracted: list[tuple[URIRef, str, URIRef]] = []
+    visited: set[URIRef] = set()
+    queue: deque[URIRef] = deque([term])
+
+    def _record(predicate: URIRef, artifact_class: URIRef) -> None:
+        if artifact_class not in artifact_names:
+            return
+        relation_name = _predicate_label(d3fend_graph, predicate)
+        key = (relation_name, artifact_class)
+        if key not in seen_pairs:
+            seen_pairs.add(key)
+            extracted.append((predicate, relation_name, artifact_class))
+
+    while queue:
+        node = queue.popleft()
+        if node in visited:
+            continue
+        visited.add(node)
+
+        for predicate, artifact_class in d3fend_graph.predicate_objects(node):
+            if predicate in (RDF.type, RDFS.subClassOf) or artifact_class not in artifact_names:
+                continue
+            if not isinstance(predicate, URIRef) or not isinstance(artifact_class, URIRef):
+                continue
+            if (predicate, RDF.type, OWL.ObjectProperty) not in d3fend_graph:
+                continue
+            _record(predicate, artifact_class)
+
+        for parent in d3fend_graph.objects(node, RDFS.subClassOf):
+            if isinstance(parent, URIRef):
+                if parent in visited or parent == OWL.Thing:
+                    continue
+                parent_label = _preferred_label(d3fend_graph, parent)
+                if parent_label and parent_label in _DEFENSE_STOP_LABELS:
+                    continue
+                queue.append(parent)
+            elif (parent, RDF.type, OWL.Restriction) in d3fend_graph:
+                on_prop = d3fend_graph.value(parent, OWL.onProperty)
+                if not isinstance(on_prop, URIRef) or on_prop in (RDF.type, RDFS.subClassOf):
+                    continue
+                for restriction_pred in (OWL.someValuesFrom, OWL.allValuesFrom):
+                    for target in d3fend_graph.objects(parent, restriction_pred):
+                        if isinstance(target, URIRef) and target in artifact_names:
+                            _record(on_prop, target)
+
+    return extracted
+
+
 def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL) -> dict[str, Any]:
     """Merge D3FEND RDF and map exact defense labels and ATT&CK techniques to artifacts.
 
@@ -646,11 +721,9 @@ def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL
         d3fend_id = next(iter(d3fend_graph.objects(term, D3FEND["d3fend-id"])), None)
         if d3fend_id is not None:
             graph.set((defense, RS.d3fendId, Literal(str(d3fend_id))))
-        for predicate, artifact_class in d3fend_graph.predicate_objects(term):
-            if predicate in (RDF.type, RDFS.subClassOf) or artifact_class not in artifact_names:
-                continue
-            if (predicate, RDF.type, OWL.ObjectProperty) not in d3fend_graph:
-                continue
+        for predicate, relation_name, artifact_class in _extract_defense_relationships(
+            d3fend_graph, term, artifact_names
+        ):
             protected_uris.add(artifact_class)
             artifact_name = artifact_names[artifact_class]
             artifact = _entity("artifact", artifact_name)
@@ -659,11 +732,10 @@ def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL
             graph.add((artifact, OWL.sameAs, artifact_class))
             graph.add((defense, RS.protectsArtifact, artifact))
 
-            relation_label = next(iter(d3fend_graph.objects(predicate, RDFS.label)), None)
-            relation_name = str(relation_label or predicate).rsplit("#", 1)[-1]
             relation = _entity("relationship", f"{defense_name}:{relation_name}:{artifact_name}")
             graph.add((relation, RDF.type, RS.DefensiveRelationship))
             graph.add((relation, RS.name, Literal(relation_name)))
+            graph.add((relation, RS.predicatePolarity, Literal(classify_predicate_polarity(relation_name))))
             graph.add((defense, RS.hasRelationship, relation))
             graph.add((relation, RS.relationshipAppliesToArtifact, artifact))
             graph.add((defense, predicate, artifact_class))

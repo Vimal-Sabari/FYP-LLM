@@ -164,3 +164,89 @@ def test_extract_d3fend_tactic_handles_restrictions_ancestors_and_cycles(tmp_pat
     ingest_d3fend(graph, d3fend)
     assert str(graph.value(RS["defensive-technique/Executable%20Allowlisting"], RS.d3fendTactic)) == "Isolate"
     assert graph.value(RS["defensive-technique/Missing%20Defense"], RS.d3fendTactic) is None
+
+
+def test_ingest_d3fend_extracts_restrictions_parent_relations_and_polarity(tmp_path):
+    from rdflib import BNode
+
+    d3fend = Graph()
+    d3fend.add((D3FEND.DigitalArtifact, RDF.type, OWL.Class))
+    for cls_uri, lbl in (
+        (D3FEND.Password, "Password"),
+        (D3FEND.Credential, "Credential"),
+        (D3FEND.Authentication, "Authentication"),
+        (D3FEND.UnrelatedRootArtifact, "Unrelated Root Artifact"),
+    ):
+        d3fend.add((cls_uri, RDF.type, OWL.Class))
+        d3fend.add((cls_uri, RDFS.label, Literal(lbl)))
+        d3fend.add((cls_uri, RDFS.subClassOf, D3FEND.DigitalArtifact))
+
+    for prop_uri, lbl in (
+        (D3FEND.strengthens, "strengthens"),
+        (D3FEND.hardens, "hardens"),
+        (D3FEND.verifies, "verifies"),
+        (D3FEND.monitors, "monitors"),
+    ):
+        d3fend.add((prop_uri, RDF.type, OWL.ObjectProperty))
+        d3fend.add((prop_uri, RDFS.label, Literal(lbl)))
+
+    # Generic root & tactic classes whose links must NOT be inherited
+    d3fend.add((D3FEND.DefensiveTechnique, RDFS.label, Literal("Defensive Technique")))
+    d3fend.add((D3FEND.DefensiveTechnique, D3FEND.monitors, D3FEND.UnrelatedRootArtifact))
+    d3fend.add((D3FEND.Harden, RDFS.label, Literal("Harden")))
+    d3fend.add((D3FEND.Harden, D3FEND.monitors, D3FEND.UnrelatedRootArtifact))
+
+    # Specific parent defensive technique with owl:Restriction (allValuesFrom)
+    d3fend.add((D3FEND.CredentialHardening, RDFS.label, Literal("Credential Hardening")))
+    d3fend.add((D3FEND.CredentialHardening, RDFS.subClassOf, D3FEND.DefensiveTechnique))
+    d3fend.add((D3FEND.CredentialHardening, RDFS.subClassOf, D3FEND.Harden))
+    r_parent = BNode()
+    d3fend.add((r_parent, RDF.type, OWL.Restriction))
+    d3fend.add((r_parent, OWL.onProperty, D3FEND.hardens))
+    d3fend.add((r_parent, OWL.allValuesFrom, D3FEND.Credential))
+    d3fend.add((D3FEND.CredentialHardening, RDFS.subClassOf, r_parent))
+
+    # Child defense with direct + duplicate restriction + unique restriction (someValuesFrom)
+    d3fend.add((D3FEND.StrongPasswordPolicy, D3FEND["d3fend-id"], Literal("D3-SPP")))
+    d3fend.add((D3FEND.StrongPasswordPolicy, RDFS.label, Literal("Strong Password Policy")))
+    d3fend.add((D3FEND.StrongPasswordPolicy, RDFS.subClassOf, D3FEND.CredentialHardening))
+    d3fend.add((D3FEND.StrongPasswordPolicy, D3FEND.strengthens, D3FEND.Password))
+
+    r_dup = BNode()
+    d3fend.add((r_dup, RDF.type, OWL.Restriction))
+    d3fend.add((r_dup, OWL.onProperty, D3FEND.strengthens))
+    d3fend.add((r_dup, OWL.someValuesFrom, D3FEND.Password))
+    d3fend.add((D3FEND.StrongPasswordPolicy, RDFS.subClassOf, r_dup))
+
+    r_auth = BNode()
+    d3fend.add((r_auth, RDF.type, OWL.Restriction))
+    d3fend.add((r_auth, OWL.onProperty, D3FEND.verifies))
+    d3fend.add((r_auth, OWL.someValuesFrom, D3FEND.Authentication))
+    d3fend.add((D3FEND.StrongPasswordPolicy, RDFS.subClassOf, r_auth))
+
+    csv_path = tmp_path / "pairings.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sample,Credential Access,Brute Force (T1110),Strong Password Policy,2\n",
+        encoding="utf-8",
+    )
+    graph = build_initial_graph(csv_path)
+    ingest_d3fend(graph, d3fend)
+
+    local_def = RS["defensive-technique/Strong%20Password%20Policy"]
+    rels = list(graph.objects(local_def, RS.hasRelationship))
+    extracted = {
+        (
+            str(graph.value(rel, RS.name)),
+            str(graph.value(rel, RS.predicatePolarity)),
+            str(graph.value(graph.value(rel, RS.relationshipAppliesToArtifact), RDFS.label)),
+        )
+        for rel in rels
+    }
+    assert len(rels) == 3
+    assert extracted == {
+        ("strengthens", "RESTRICTIVE", "Password"),
+        ("verifies", "RESTRICTIVE", "Authentication"),
+        ("hardens", "RESTRICTIVE", "Credential"),
+    }
+    assert str(graph.value(local_def, RS.d3fendTactic)) == "Harden"
