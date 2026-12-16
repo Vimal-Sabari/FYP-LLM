@@ -28,6 +28,12 @@ def main(argv: list[str] | None = None) -> int:
         default=default_metadata,
         help="Path to cuckoo_signatures.json metadata file (default: cuckoo_signatures.json)",
     )
+    parser.add_argument(
+        "--signature-overrides",
+        type=Path,
+        default=None,
+        help="Optional JSON file providing curated metadata for signatures missing from cuckoo_signatures.json.",
+    )
     parser.add_argument("--d3fend", default=D3FEND_ONTOLOGY_URL, help="D3FEND OWL/TTL URL or local file")
     parser.add_argument("--output", type=Path, default=project_root / "output" / "residual_severity.ttl")
     parser.add_argument("--resume", action="store_true", help="Continue from an existing Turtle output graph")
@@ -61,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             client=client,
             d3fend_source=arguments.d3fend,
             resume=arguments.resume,
+            signature_overrides_path=arguments.signature_overrides,
         )
         summary_csv = arguments.output.with_name(arguments.output.stem + "_summary.csv")
         from export_summary import export_summary_csv

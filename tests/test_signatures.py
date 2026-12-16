@@ -118,3 +118,72 @@ def test_required_names_filtering_and_missing_handling(tmp_path):
         load_cuckoo_signatures_from_json(
             json_path, required_names={"available_sig", "missing_sig"}, allow_missing=False
         )
+
+
+def test_load_signatures_from_json_with_curated_overrides(tmp_path):
+    primary_path = tmp_path / "cuckoo_signatures.json"
+    primary_path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "existing_sig",
+                    "description": "Primary description",
+                    "severity": 2,
+                    "monitored_apis": ["CreateFileW"],
+                    "detection_logic_summary": "Primary logic",
+                    "indicators": ["foo"],
+                    "source_file": "existing.py",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    overrides_path = tmp_path / "overrides.json"
+    overrides_path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "existing_sig",
+                    "description": "Should not overwrite primary",
+                    "severity": 1,
+                },
+                {
+                    "name": "dumped_buffer",
+                    "description": "Dumps memory buffer to disk",
+                    "severity": 2,
+                    "monitored_apis": ["WriteFile"],
+                    "detection_logic_summary": "Writes buffer",
+                    "indicators": ["buffer"],
+                },
+                {
+                    "name": "custom_verified_override",
+                    "description": "Explicitly tagged override",
+                    "severity": 1,
+                    "metadata_quality": "curated_verified",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    sigs, _ = load_cuckoo_signatures_from_json(
+        primary_path,
+        overrides_path=overrides_path,
+    )
+    assert sigs["existing_sig"].description == "Primary description"
+    assert sigs["existing_sig"].metadata_quality == "verified_from_source"
+
+    overridden = sigs["dumped_buffer"]
+    assert overridden.description == "Dumps memory buffer to disk"
+    assert overridden.metadata_quality == "curated_override"
+    assert "Loaded from --signature-overrides rather than primary cuckoo_signatures.json" in overridden.evidence_limitation
+
+    explicit = sigs["custom_verified_override"]
+    assert explicit.metadata_quality == "curated_verified"
+
+    # Non-existent overrides path is safely ignored
+    sigs_missing_override, _ = load_cuckoo_signatures_from_json(
+        primary_path,
+        overrides_path=tmp_path / "nonexistent.json",
+    )
+    assert list(sigs_missing_override.keys()) == ["existing_sig"]

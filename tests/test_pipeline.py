@@ -107,3 +107,106 @@ def test_pipeline_builds_and_resumes_without_repeating_llm_calls(tmp_path):
             d3fend_source=d3fend,
             resume=True,
         )
+
+
+def test_pipeline_signature_overrides_sha256_and_resume_guard(tmp_path):
+    csv_path = tmp_path / "pairings.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.writer(output)
+        writer.writerow(["Signature_Name", "Tactics", "Technique", "Defenses", "Initial_Severity"])
+        writer.writerow(["dumped_buffer", "Defense Evasion", "File Deletion (T1070.004)", "System Call Filtering", "2"])
+
+    meta_path = tmp_path / "cuckoo_signatures.json"
+    meta_path.write_text(json.dumps([]), encoding="utf-8")
+
+    overrides_path = tmp_path / "overrides.json"
+    overrides_path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "dumped_buffer",
+                    "description": "Curated override for dumped_buffer",
+                    "severity": 2,
+                    "monitored_apis": ["CreateFileW"],
+                    "detection_logic_summary": "Writes memory buffer to disk",
+                    "indicators": ["dump"],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    d3fend = Graph()
+    d3fend.add((D3FEND.SystemCallFiltering, D3FEND["d3fend-id"], Literal("D3-SCF")))
+    d3fend.add((D3FEND.SystemCallFiltering, RDFS.label, Literal("System Call Filtering")))
+    d3fend.add((D3FEND.SystemCallFiltering, D3FEND.filters, D3FEND.SystemCall))
+    d3fend.add((D3FEND.filters, RDF.type, OWL.ObjectProperty))
+    d3fend.add((D3FEND.filters, RDFS.label, Literal("filters")))
+    d3fend.add((D3FEND.SystemCall, RDFS.label, Literal("System Call")))
+    d3fend.add((D3FEND.SystemCall, RDFS.subClassOf, D3FEND.DigitalArtifact))
+    d3fend.add((D3FEND.DigitalArtifact, RDF.type, OWL.Class))
+
+    class FakeClient:
+        def complete_json(self, system_prompt, payload, response_schema):
+            return {
+                "attack_artifacts": payload["attack_artifacts"],
+                "defense_artifacts": payload["defense_artifacts"],
+                "shared_artifacts": payload["shared_artifacts"],
+                "remaining_attack_capability": "Partial mitigation.",
+                "residual_severity": 1,
+                "reasoning": "Evaluated with curated override.",
+                "uncertainty": True,
+            }
+
+    out_no_ovr = tmp_path / "no_ovr.ttl"
+    r0 = run_pipeline(
+        csv_path=csv_path,
+        cuckoo_metadata_path=meta_path,
+        output_path=out_no_ovr,
+        client=FakeClient(),
+        d3fend_source=d3fend,
+    )
+    assert r0["missing_signatures"] == ["dumped_buffer"]
+    g0 = Graph().parse(str(out_no_ovr), format="turtle")
+    assert str(g0.value(RS.Ontology, RS.signatureOverridesSha256)) == "NONE"
+
+    out_with_ovr = tmp_path / "with_ovr.ttl"
+    r1 = run_pipeline(
+        csv_path=csv_path,
+        cuckoo_metadata_path=meta_path,
+        output_path=out_with_ovr,
+        client=FakeClient(),
+        d3fend_source=d3fend,
+        signature_overrides_path=overrides_path,
+    )
+    assert r1["complete"] is True
+    assert r1["missing_signatures"] == []
+    assert r1["assessed_pairs"] == 1
+
+    g1 = Graph().parse(str(out_with_ovr), format="turtle")
+    assert str(g1.value(RS.Ontology, RS.signatureOverridesSha256)) not in ("", "NONE")
+
+    # Resuming with same overrides succeeds
+    r2 = run_pipeline(
+        csv_path=csv_path,
+        cuckoo_metadata_path=meta_path,
+        output_path=out_with_ovr,
+        client=FakeClient(),
+        d3fend_source=d3fend,
+        resume=True,
+        signature_overrides_path=overrides_path,
+    )
+    assert r2["complete"] is True
+
+    # Modifying overrides breaks resume guard
+    overrides_path.write_text(json.dumps([]), encoding="utf-8")
+    with pytest.raises(ValueError, match="Signature overrides changed"):
+        run_pipeline(
+            csv_path=csv_path,
+            cuckoo_metadata_path=meta_path,
+            output_path=out_with_ovr,
+            client=FakeClient(),
+            d3fend_source=d3fend,
+            resume=True,
+            signature_overrides_path=overrides_path,
+        )

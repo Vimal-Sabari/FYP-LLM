@@ -24,8 +24,8 @@ from .ontology import (
 from .reasoning import estimate_residual_severity, infer_attack_artifacts_tier3
 from .signatures import load_cuckoo_signatures_from_json
 
-PIPELINE_CACHE_VERSION = "mist-8b-3tier-v7"
-PROMPT_VERSION = "mist-8b-prompts-v7"
+PIPELINE_CACHE_VERSION = "mist-8b-3tier-v8"
+PROMPT_VERSION = "mist-8b-prompts-v8"
 EXPECTED_CSV_COLUMNS = (
     "Signature_Name",
     "Tactics",
@@ -43,13 +43,20 @@ def run_pipeline(
     d3fend_source: str | Path | Graph = D3FEND_ONTOLOGY_URL,
     resume: bool = False,
     disambiguation_map: dict[str, str] | None = None,
+    signature_overrides_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build graph, infer artifacts, estimate pairwise RS, and checkpoint progress."""
     csv_path = Path(csv_path)
     output_path = Path(output_path)
     cuckoo_metadata_path = Path(cuckoo_metadata_path)
+    override_file = Path(signature_overrides_path) if signature_overrides_path is not None else None
     csv_hash = hashlib.sha256(csv_path.read_bytes()).hexdigest()
     metadata_hash = hashlib.sha256(cuckoo_metadata_path.read_bytes()).hexdigest()
+    overrides_sha256 = (
+        hashlib.sha256(override_file.read_bytes()).hexdigest()
+        if override_file is not None and override_file.is_file()
+        else "NONE"
+    )
     with csv_path.open(encoding="utf-8-sig", newline="") as source:
         reader = csv.DictReader(source)
         if tuple(reader.fieldnames or ()) != EXPECTED_CSV_COLUMNS:
@@ -74,12 +81,15 @@ def run_pipeline(
             raise ValueError("Prompt version changed; rerun without --resume")
         if graph.value(RS.Ontology, RS.cuckooMetadataSha256) != Literal(metadata_hash):
             raise ValueError("Cuckoo metadata JSON changed since this graph was created; rerun without --resume")
+        if graph.value(RS.Ontology, RS.signatureOverridesSha256) != Literal(overrides_sha256):
+            raise ValueError("Signature overrides changed since this graph was created; rerun without --resume")
     else:
         graph = build_initial_graph(csv_path)
         graph.set((RS.Ontology, RS.sourceCsvSha256, Literal(csv_hash)))
         graph.set((RS.Ontology, RS.pipelineCacheVersion, Literal(PIPELINE_CACHE_VERSION)))
         graph.set((RS.Ontology, RS.promptVersion, Literal(PROMPT_VERSION)))
         graph.set((RS.Ontology, RS.cuckooMetadataSha256, Literal(metadata_hash)))
+        graph.set((RS.Ontology, RS.signatureOverridesSha256, Literal(overrides_sha256)))
 
     model_name = str(getattr(client, "model_path", None) or getattr(client, "model", "test-client"))
     previous_model = graph.value(RS.Ontology, RS.llmModel)
@@ -103,6 +113,7 @@ def run_pipeline(
         required_names=required_signatures,
         allow_missing=True,
         disambiguation_map=disambiguation_map,
+        overrides_path=override_file,
     )
     missing_signatures = sorted(required_signatures.difference(signature_infos), key=str.casefold)
     save_graph(graph, output_path)
