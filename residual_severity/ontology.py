@@ -912,6 +912,120 @@ _WIN32_API_ARTIFACT_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] =
 )
 
 
+_WIN32_API_ACTION_TAG_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (
+        ("ntallocatevirtualmemory", "virtualalloc", "ntprotectvirtualmemory", "virtualprotect"),
+        ("MEM_ALLOC_PROTECT",),
+    ),
+    (
+        ("ntwritevirtualmemory", "writeprocessmemory", "createremotethread"),
+        ("PROC_INJECT", "MEM_WRITE_REMOTE"),
+    ),
+    (
+        ("createfile", "ntcreatefile", "writefile", "ntwritefile", "copyfile", "movefile"),
+        ("FILE_WRITE",),
+    ),
+    (
+        ("deletefile", "ntdeletefile"),
+        ("FILE_DELETE",),
+    ),
+    (
+        ("openfile", "readfile", "findfile"),
+        ("FILE_READ",),
+    ),
+    (
+        ("regsetvalue", "regcreatekey", "ntsetvaluekey", "ntcreatekey"),
+        ("REG_WRITE",),
+    ),
+    (
+        ("regdelete",),
+        ("REG_DELETE",),
+    ),
+    (
+        ("regopenkey", "regqueryvalue", "ntopenkey"),
+        ("REG_READ",),
+    ),
+    (
+        ("createprocess", "ntcreateprocess", "shellexecute", "winexec"),
+        ("PROC_CREATE",),
+    ),
+    (
+        ("internetopen", "internetconnect", "httpsendrequest", "wsastartup", "wsasocket", "getaddrinfo"),
+        ("NET_OUTBOUND",),
+    ),
+    (
+        ("setwindowshook",),
+        ("HOOK_INSTALL",),
+    ),
+    (
+        ("lookupprivilegevalue",),
+        ("PRIV_CHECK_OR_ESCALATE",),
+    ),
+    (
+        ("getdiskfreespace", "globalmemorystatus", "getphysicallyinstalledsystemmemory", "deviceiocontrol"),
+        ("SYSTEM_RECON",),
+    ),
+    (
+        ("ntdelayexecution",),
+        ("EVASION_DELAY",),
+    ),
+    (
+        ("writeconsole",),
+        ("CONSOLE_OUTPUT",),
+    ),
+)
+
+
+def _signature_text_blob(signature_metadata: dict[str, Any]) -> str:
+    return " ".join(
+        [
+            str(signature_metadata.get("name") or ""),
+            str(signature_metadata.get("description") or ""),
+            str(signature_metadata.get("detection_logic_summary") or ""),
+            " ".join(str(c) for c in (signature_metadata.get("categories") or ())),
+            json.dumps(signature_metadata.get("indicators") or ""),
+        ]
+    ).casefold()
+
+
+def infer_tier2_action_tags(signature_metadata: dict[str, Any] | None) -> list[str]:
+    """Deterministically infer fine-grained behavioral action tags from Cuckoo metadata."""
+    if not signature_metadata:
+        return []
+    tags: set[str] = set()
+    text_blob = _signature_text_blob(signature_metadata)
+
+    monitored_apis = signature_metadata.get("monitored_apis") or ()
+    if isinstance(monitored_apis, str):
+        monitored_apis = [monitored_apis]
+    for raw_api in monitored_apis:
+        api = str(raw_api).strip().casefold()
+        if not api:
+            continue
+        for prefixes, mapped_tags in _WIN32_API_ACTION_TAG_RULES:
+            if any(api.startswith(prefix) or prefix in api for prefix in prefixes):
+                tags.update(mapped_tags)
+                if "MEM_ALLOC_PROTECT" in mapped_tags and (
+                    "rwx" in text_blob or "page_execute_readwrite" in text_blob
+                ):
+                    tags.add("MEM_RWX")
+
+    trigger_type = str(signature_metadata.get("trigger_type") or "").strip().casefold()
+    if trigger_type == "file_indicator":
+        if ".lnk" in text_blob or "shortcut" in text_blob:
+            tags.update(("SHORTCUT_CREATE", "FILE_WRITE"))
+        elif ".exe" in text_blob or "executable" in text_blob or "script" in text_blob or "appdata" in text_blob:
+            tags.update(("EXEC_DROP", "FILE_WRITE"))
+        elif ".doc" in text_blob or "office" in text_blob or "document" in text_blob:
+            tags.update(("DOC_DROP", "FILE_WRITE"))
+    elif trigger_type == "registry_indicator":
+        tags.add("REG_MODIFY")
+    elif trigger_type == "process_monitoring":
+        tags.add("PROC_ACTIVITY")
+
+    return sorted(tags)
+
+
 def infer_tier2_api_trigger_artifacts(signature_metadata: dict[str, Any] | None) -> list[str]:
     """Deterministically infer D3FEND DigitalArtifacts from Cuckoo monitored APIs and trigger_type."""
     if not signature_metadata:
@@ -934,15 +1048,7 @@ def infer_tier2_api_trigger_artifacts(signature_metadata: dict[str, Any] | None)
             artifacts.add("System Call")
 
     trigger_type = str(signature_metadata.get("trigger_type") or "").strip().casefold()
-    text_blob = " ".join(
-        [
-            str(signature_metadata.get("name") or ""),
-            str(signature_metadata.get("description") or ""),
-            str(signature_metadata.get("detection_logic_summary") or ""),
-            " ".join(str(c) for c in (signature_metadata.get("categories") or ())),
-            json.dumps(signature_metadata.get("indicators") or ""),
-        ]
-    ).casefold()
+    text_blob = _signature_text_blob(signature_metadata)
 
     if trigger_type == "file_indicator":
         if ".lnk" in text_blob or "shortcut" in text_blob:

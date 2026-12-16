@@ -204,3 +204,83 @@ def test_3tier_resolution_and_subclass_closure(tmp_path):
     assert resumed["tier3_llm_calls"] == 0
     assert len(client.tier3_calls) == 1
     assert len(client.reasoning_payloads) == 5
+
+
+def test_infer_tier2_action_tags_api_and_trigger_rules():
+    from residual_severity.ontology import infer_tier2_action_tags
+
+    assert infer_tier2_action_tags(None) == []
+
+    # Memory allocation with RWX indicator
+    rwx_tags = infer_tier2_action_tags(
+        {
+            "name": "allocates_rwx",
+            "monitored_apis": ["NtAllocateVirtualMemory", "VirtualProtectEx"],
+            "indicators": {"protection": ["PAGE_EXECUTE_READWRITE"]},
+        }
+    )
+    assert rwx_tags == ["MEM_ALLOC_PROTECT", "MEM_RWX"]
+
+    # Memory allocation without RWX
+    non_rwx_tags = infer_tier2_action_tags(
+        {
+            "name": "mem_alloc",
+            "monitored_apis": ["VirtualAlloc"],
+            "description": "Allocates memory",
+        }
+    )
+    assert non_rwx_tags == ["MEM_ALLOC_PROTECT"]
+
+    # Remote injection + file/registry/process/network/misc APIs
+    api_tags = infer_tier2_action_tags(
+        {
+            "monitored_apis": [
+                "WriteProcessMemory",
+                "CreateFileW",
+                "DeleteFileW",
+                "ReadFile",
+                "RegSetValueExW",
+                "RegDeleteKeyW",
+                "RegOpenKeyExW",
+                "CreateProcessW",
+                "InternetConnectA",
+                "SetWindowsHookExW",
+                "LookupPrivilegeValueW",
+                "GetDiskFreeSpaceExW",
+                "NtDelayExecution",
+                "WriteConsoleW",
+            ]
+        }
+    )
+    assert api_tags == sorted(
+        [
+            "PROC_INJECT",
+            "MEM_WRITE_REMOTE",
+            "FILE_WRITE",
+            "FILE_DELETE",
+            "FILE_READ",
+            "REG_WRITE",
+            "REG_DELETE",
+            "REG_READ",
+            "PROC_CREATE",
+            "NET_OUTBOUND",
+            "HOOK_INSTALL",
+            "PRIV_CHECK_OR_ESCALATE",
+            "SYSTEM_RECON",
+            "EVASION_DELAY",
+            "CONSOLE_OUTPUT",
+        ]
+    )
+
+    # Trigger-type rules
+    assert infer_tier2_action_tags(
+        {"trigger_type": "file_indicator", "indicators": ["evil.lnk"]}
+    ) == ["FILE_WRITE", "SHORTCUT_CREATE"]
+    assert infer_tier2_action_tags(
+        {"trigger_type": "file_indicator", "indicators": ["drop.exe"]}
+    ) == ["EXEC_DROP", "FILE_WRITE"]
+    assert infer_tier2_action_tags(
+        {"trigger_type": "file_indicator", "description": "Creates office document"}
+    ) == ["DOC_DROP", "FILE_WRITE"]
+    assert infer_tier2_action_tags({"trigger_type": "registry_indicator"}) == ["REG_MODIFY"]
+    assert infer_tier2_action_tags({"trigger_type": "process_monitoring"}) == ["PROC_ACTIVITY"]
