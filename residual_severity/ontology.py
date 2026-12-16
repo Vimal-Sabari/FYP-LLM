@@ -4,6 +4,7 @@ from collections import deque
 import csv
 import hashlib
 import json
+import logging
 import os
 import re
 import tempfile
@@ -726,6 +727,7 @@ def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL
         label = _preferred_label(d3fend_graph, artifact_class)
         if label:
             artifact_names[artifact_class] = label
+    _validate_tier2_labels(artifact_names)
 
     defense_index: dict[str, set[URIRef]] = {}
     for term, identifier in d3fend_graph.subject_objects(D3FEND["d3fend-id"]):
@@ -974,6 +976,34 @@ _WIN32_API_ACTION_TAG_RULES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]
         ("CONSOLE_OUTPUT",),
     ),
 )
+
+
+_LOGGER = logging.getLogger(__name__)
+
+_TIER2_TRIGGER_STATIC_LABELS: tuple[str, ...] = (
+    "System Call",
+    "Shortcut File",
+    "File",
+    "Executable File",
+    "Document File",
+    "Windows Registry Key",
+    "Process",
+    "Create Process",
+)
+
+
+def _validate_tier2_labels(artifact_names: dict[URIRef, str]) -> list[str]:
+    """Check all static Tier 2 artifact labels against D3FEND artifact_names and warn on mismatches."""
+    valid_labels = set(artifact_names.values())
+    static_labels = {
+        label
+        for _, labels in _WIN32_API_ARTIFACT_RULES
+        for label in labels
+    } | set(_TIER2_TRIGGER_STATIC_LABELS)
+    unmatched = sorted((lbl for lbl in static_labels if lbl not in valid_labels), key=str.casefold)
+    for label in unmatched:
+        _LOGGER.warning("Tier 2 static artifact label %r not found in D3FEND artifact_names", label)
+    return unmatched
 
 
 def _signature_text_blob(signature_metadata: dict[str, Any]) -> str:

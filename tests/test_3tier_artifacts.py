@@ -284,3 +284,31 @@ def test_infer_tier2_action_tags_api_and_trigger_rules():
     ) == ["DOC_DROP", "FILE_WRITE"]
     assert infer_tier2_action_tags({"trigger_type": "registry_indicator"}) == ["REG_MODIFY"]
     assert infer_tier2_action_tags({"trigger_type": "process_monitoring"}) == ["PROC_ACTIVITY"]
+
+
+def test_validate_tier2_labels_warns_and_matches_cached_d3fend(caplog):
+    import logging
+    from pathlib import Path
+    from residual_severity.ontology import D3FEND, _artifact_classes, _preferred_label, _validate_tier2_labels
+
+    with caplog.at_level(logging.WARNING):
+        mismatches = _validate_tier2_labels({D3FEND.File: "File"})
+    assert "Executable File" in mismatches
+    assert "File" not in mismatches
+    assert any("Executable File" in rec.message for rec in caplog.records)
+
+    cached_owl = Path(__file__).resolve().parent.parent / "output" / "cache" / "8d397dad3701-d3fend.owl"
+    if not cached_owl.is_file():
+        import pytest
+        pytest.skip("Cached D3FEND 1.6.0 OWL file not present")
+    d3_graph = Graph().parse(cached_owl.resolve().as_uri(), format="xml")
+    artifact_names = {
+        cls_uri: lbl
+        for cls_uri in _artifact_classes(d3_graph)
+        if (lbl := _preferred_label(d3_graph, cls_uri))
+    }
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        cached_mismatches = _validate_tier2_labels(artifact_names)
+    assert cached_mismatches == []
+    assert caplog.records == []
