@@ -46,6 +46,8 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
                     "description": "Modifies or deletes critical files",
                     "severity": 2,
                     "monitored_apis": ["DeleteFileW"],
+                    "detection_logic_summary": "Triggers when DeleteFileW deletes critical files.",
+                    "indicators": ["DeleteFileW"],
                     "source_file": "file_mod.py",
                 }
             ]
@@ -138,13 +140,19 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[0]["Residual_Severity"] == "1"
     assert rows[0]["Uncertainty"] == "False"
 
-    # Row 2: NOT_FOUND in D3FEND, assessed via DEFENSE_NAME_FALLBACK with valid RS
+    # Row 2: NOT_FOUND in D3FEND, assessed via DEFENSE_NAME_FALLBACK; deterministic uncertainty floor sets Uncertainty=True
     assert rows[1]["Defense"] == "Data Backup"
     assert rows[1]["D3FEND_ID"] == ""
     assert rows[1]["D3FEND_Lookup_Status"] == "NOT_FOUND"
     assert rows[1]["Assessment_Source"] == "DEFENSE_NAME_FALLBACK"
     assert rows[1]["Residual_Severity"] == "1"
-    assert rows[1]["Uncertainty"] == "False"
+    assert rows[1]["Uncertainty"] == "True"
+
+    out_graph = Graph().parse(str(output_ttl), format="turtle")
+    row2_assessment = RS["assessment/3"]
+    assert str(out_graph.value(row2_assessment, RS.evidenceUncertainty)).lower() == "true"
+    assert str(out_graph.value(row2_assessment, RS.llmUncertainty)).lower() == "false"
+    assert str(out_graph.value(row2_assessment, RS.uncertainty)).lower() == "true"
 
     # Row 3: NOT_FOUND in D3FEND, ambiguous mechanism flagged with Uncertainty == True
     assert rows[2]["Defense"] == "Custom Unknown Control X"

@@ -394,3 +394,68 @@ def test_validate_reasoning_result_semantic_invariants():
             _valid_result(uncertainty_factors=[], uncertainty=True),
             initial_severity=2,
         )
+
+
+def test_retries_twice_and_applies_deterministic_uncertainty_floor(tmp_path):
+    import json
+    from residual_severity.ontology import add_signature_metadata
+
+    graph, assessment = _assessment_graph(tmp_path)
+    add_signature_metadata(
+        graph,
+        "sample",
+        "Uses system calls",
+        "sample.py",
+        "sha1",
+        json_metadata={
+            "name": "sample",
+            "metadata_quality": "partially_interpreted",
+            "evidence_limitation": "Detection logic summary not provided.",
+        },
+    )
+
+    class TwoRetryClient:
+        def __init__(self):
+            self.calls = 0
+
+        def complete_json(self, system_prompt, payload, response_schema):
+            self.calls += 1
+            if self.calls == 1:
+                return _valid_result(
+                    defense_effect_type="detective",
+                    mitigation_level="partial",
+                    residual_severity=1,
+                )
+            if self.calls == 2:
+                assert "detective" in payload["validation_feedback"]
+                return _valid_result(
+                    defense_effect_type="restrictive",
+                    mitigation_level="partial",
+                    residual_severity=0,
+                )
+            assert "cannot set residual_severity to 0" in payload["validation_feedback"]
+            return _valid_result(
+                defense_effect_type="restrictive",
+                mitigation_level="partial",
+                residual_severity=1,
+                uncertainty_factors=["detection logic summary not provided"],
+                uncertainty=True,
+            )
+
+    client = TwoRetryClient()
+    result = estimate_residual_severity(graph, assessment, client)
+    assert client.calls == 3
+    assert result["residual_severity"] == 1
+    assert result["evidence_uncertainty"] is True
+    assert result["llm_uncertainty"] is True
+    assert result["uncertainty"] is True
+
+    # Check RDF persistence and deduplication of factors
+    assert str(graph.value(assessment, RS.attackBehavior)) == "Signature detects malicious write."
+    assert str(graph.value(assessment, RS.defenseEffectType)) == "restrictive"
+    assert str(graph.value(assessment, RS.mitigationLevel)) == "partial"
+    assert str(graph.value(assessment, RS.evidenceUncertainty)).lower() == "true"
+    assert str(graph.value(assessment, RS.llmUncertainty)).lower() == "true"
+    assert str(graph.value(assessment, RS.uncertainty)).lower() == "true"
+    factors = json.loads(str(graph.value(assessment, RS.uncertaintyFactors)))
+    assert len(factors) == 2

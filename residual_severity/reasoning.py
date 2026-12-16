@@ -166,6 +166,18 @@ def validate_reasoning_result(
             "predicates; it cannot reduce residual_severity to 0."
         )
 
+    # Rule D: Restrictive Partial Non-Zero Guard
+    if (
+        defense_effect_type == "restrictive"
+        and mitigation_level == "partial"
+        and residual_severity == 0
+        and initial_severity > 0
+    ):
+        raise ValueError(
+            "Partial restrictive mitigation leaves bypasses or residual paths and cannot set "
+            "residual_severity to 0."
+        )
+
     # Rule C: mitigation_level vs residual_severity Alignment
     if mitigation_level == "none" and residual_severity < initial_severity:
         raise ValueError("mitigation_level is 'none', so residual_severity must equal initial_severity.")
@@ -178,18 +190,6 @@ def validate_reasoning_result(
         raise ValueError(
             "mitigation_level='complete' conflicts with residual_severity > 1; adjust "
             "mitigation_level to 'partial'/'substantial' or lower residual_severity."
-        )
-
-    # Rule D: Restrictive Partial Non-Zero Guard
-    if (
-        defense_effect_type == "restrictive"
-        and mitigation_level == "partial"
-        and residual_severity == 0
-        and initial_severity > 0
-    ):
-        raise ValueError(
-            "Partial restrictive mitigation leaves bypasses or residual paths and cannot set "
-            "residual_severity to 0."
         )
 
     # Rule E: Recovery Bound
@@ -307,19 +307,21 @@ def estimate_residual_severity(
     graph: Graph,
     assessment: URIRef,
     client: JsonCompletionClient,
+    max_retries: int = 2,
 ) -> dict[str, object]:
+    """Estimate pairwise residual severity with bounded schema retries and deterministic uncertainty floor."""
     context = build_assessment_context(graph, assessment)
     initial_severity = int(context["initial_severity"])
     schema = _bounded_reasoning_schema(initial_severity)
     payload = dict(context)
     validated: dict[str, object] | None = None
-    for attempt in range(2):
+    for attempt in range(max_retries + 1):
         result = client.complete_json(_REASONING_SYSTEM_PROMPT, payload, schema)
         try:
             validated = validate_reasoning_result(result, initial_severity, context=context)
             break
         except ValueError as error:
-            if attempt == 1:
+            if attempt >= max_retries:
                 raise
             payload = dict(context)
             payload["validation_feedback"] = (
@@ -327,6 +329,20 @@ def estimate_residual_severity(
                 f"residual_severity MUST be an integer in [0, {initial_severity}]."
             )
     assert validated is not None
+
+    evidence_reasons: list[str] = list(context.get("evidence_uncertainty_reasons", []))
+    evidence_uncertainty = len(evidence_reasons) > 0
+    llm_uncertainty = bool(validated["uncertainty"])
+    final_uncertainty = evidence_uncertainty or llm_uncertainty
+
+    merged_factors: list[str] = []
+    seen: set[str] = set()
+    for factor in evidence_reasons + list(validated["uncertainty_factors"]):
+        norm = str(factor).strip()
+        if norm and norm.lower() not in seen:
+            seen.add(norm.lower())
+            merged_factors.append(norm)
+
     residual = int(validated["residual_severity"])
     severity_resource = _entity("severity", str(residual))
     graph.add((severity_resource, RDF.type, RS.SeverityLevel))
@@ -338,8 +354,15 @@ def estimate_residual_severity(
     graph.set((assessment, RS.attackBehavior, Literal(str(validated["attack_behavior"]))))
     graph.set((assessment, RS.defenseEffectType, Literal(str(validated["defense_effect_type"]))))
     graph.set((assessment, RS.mitigationLevel, Literal(str(validated["mitigation_level"]))))
-    graph.set((assessment, RS.uncertainty, Literal(bool(validated["uncertainty"]), datatype=XSD.boolean)))
-    graph.set((assessment, RS.uncertaintyFactors, Literal(json.dumps(validated["uncertainty_factors"]))))
-    graph.add((assessment, RS.remainingAttackCapability, Literal(validated["remaining_attack_capability"])))
-    graph.add((assessment, RS.reasoning, Literal(validated["coverage_reasoning"])))
+    graph.set((assessment, RS.remainingAttackCapability, Literal(validated["remaining_attack_capability"])))
+    graph.set((assessment, RS.reasoning, Literal(validated["coverage_reasoning"])))
+    graph.set((assessment, RS.uncertainty, Literal(final_uncertainty, datatype=XSD.boolean)))
+    graph.set((assessment, RS.evidenceUncertainty, Literal(evidence_uncertainty, datatype=XSD.boolean)))
+    graph.set((assessment, RS.llmUncertainty, Literal(llm_uncertainty, datatype=XSD.boolean)))
+    graph.set((assessment, RS.uncertaintyFactors, Literal(json.dumps(merged_factors, ensure_ascii=False))))
+
+    validated["uncertainty"] = final_uncertainty
+    validated["evidence_uncertainty"] = evidence_uncertainty
+    validated["llm_uncertainty"] = llm_uncertainty
+    validated["uncertainty_factors"] = merged_factors
     return validated
