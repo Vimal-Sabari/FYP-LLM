@@ -107,3 +107,139 @@ def test_retries_once_on_out_of_range_residual_severity(tmp_path):
     result = estimate_residual_severity(graph, assessment, client)
     assert client.calls == 2
     assert result["residual_severity"] == 1
+
+
+def test_build_assessment_context_provenance_polarities_uncertainty_and_pruned_paths(tmp_path):
+    import json
+    from rdflib import BNode
+    from residual_severity.ontology import add_attack_artifacts, add_signature_metadata
+
+    csv_path = tmp_path / "pairings.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.writer(output)
+        writer.writerow(["Signature_Name", "Tactics", "Technique", "Defenses", "Initial_Severity"])
+        writer.writerow(["sig_combo", "Execution", "Exec (T0001)", "Local File Permissions", "2"])
+        writer.writerow(["sig_empty", "Execution", "Exec (T0001)", "Data Backup", "2"])
+
+    d3fend = Graph()
+    d3fend.add((D3FEND.DigitalArtifact, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.File, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.File, RDFS.label, Literal("File")))
+    d3fend.add((D3FEND.File, RDFS.subClassOf, D3FEND.DigitalArtifact))
+
+    d3fend.add((D3FEND.ExecutableFile, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.ExecutableFile, RDFS.label, Literal("Executable File")))
+    d3fend.add((D3FEND.ExecutableFile, RDFS.subClassOf, D3FEND.File))
+
+    d3fend.add((D3FEND.Isolate, RDFS.label, Literal("Isolate")))
+    d3fend.add((D3FEND.LocalFilePermissions, D3FEND["d3fend-id"], Literal("D3-LFP")))
+    d3fend.add((D3FEND.LocalFilePermissions, RDFS.label, Literal("Local File Permissions")))
+    d3fend.add((D3FEND.LocalFilePermissions, D3FEND.enables, D3FEND.Isolate))
+    d3fend.add((D3FEND.LocalFilePermissions, D3FEND.restricts, D3FEND.File))
+    d3fend.add((D3FEND.restricts, RDF.type, OWL.ObjectProperty))
+    d3fend.add((D3FEND.restricts, RDFS.label, Literal("restricts")))
+
+    graph = build_initial_graph(csv_path)
+    ingest_d3fend(graph, d3fend)
+
+    # Row 2: sig_combo with overlapping Tier 1 ("File") + Tier 2 ("Executable File", "File")
+    add_signature_metadata(
+        graph,
+        "sig_combo",
+        "Drops exe",
+        "sig_combo.py",
+        "sha_combo",
+        json_metadata={
+            "name": "sig_combo",
+            "metadata_quality": "partially_interpreted",
+            "evidence_limitation": "Monitored API filters not specified in metadata.",
+        },
+    )
+    add_attack_artifacts(
+        graph,
+        "sig_combo",
+        ["Executable File", "File"],
+        tier_label="TIER1_D3FEND_PLUS_TIER2_RULES",
+        artifact_source="MITRE_D3FEND_AND_WIN32_RULES",
+        tier1_artifacts=["File"],
+        tier2_artifacts=["Executable File", "File"],
+        action_tags=["EXEC_DROP", "FILE_WRITE"],
+    )
+
+    # Row 3: sig_empty with TIER3_EMPTY and NOT_FOUND defense "Data Backup"
+    add_signature_metadata(
+        graph,
+        "sig_empty",
+        "Verified metadata",
+        "sig_empty.py",
+        "sha_empty",
+        json_metadata={"name": "sig_empty", "metadata_quality": "verified_from_source"},
+    )
+    graph.set((RS["signature/sig_empty"], RS.artifactResolutionTier, Literal("TIER3_EMPTY")))
+
+    ctx1 = build_assessment_context(graph, RS["assessment/2"])
+    assert ctx1["direct_attack_artifacts"] == ["Executable File", "File"]
+    assert ctx1["technique_context_artifacts"] == ["File"]
+    assert ctx1["direct_shared_artifacts"] == ["Executable File", "File"]
+    # "File" is already in direct_shared_artifacts, so excluded from technique_shared_artifacts
+    assert ctx1["technique_shared_artifacts"] == []
+    assert ctx1["shared_artifacts"] == ["Executable File", "File"]
+    assert ctx1["attack_action_tags"] == ["EXEC_DROP", "FILE_WRITE"]
+    assert ctx1["defense_d3fend_tactic"] == "Isolate"
+    assert ctx1["defense_predicate_polarities"] == ["RESTRICTIVE"]
+    assert ctx1["defense_relationships"] == [
+        {"relationship": "restricts", "polarity": "RESTRICTIVE", "artifact": "File"}
+    ]
+    assert ctx1["fallback_control_profile"] is None
+    assert ctx1["evidence_uncertainty_reasons"] == [
+        "Cuckoo signature metadata quality is 'partially_interpreted' with limitations: Monitored API filters not specified in metadata."
+    ]
+    assert "Do NOT mark uncertainty=true solely because host-specific deployment configuration is absent" in ctx1["deployment_context"]
+    assert ctx1["ontology_paths"] == [
+        {"subject": "Local File Permissions", "predicate": "tactic", "object": "Isolate"},
+        {"subject": "Local File Permissions", "predicate": "restricts [RESTRICTIVE]", "object": "File"},
+        {"subject": "Executable File", "predicate": "subClassOf", "object": "File"},
+    ]
+
+    ctx2 = build_assessment_context(graph, RS["assessment/3"])
+    assert ctx2["d3fend_lookup_status"] == "NOT_FOUND"
+    assert ctx2["defense_d3fend_tactic"] == "Restore"
+    assert ctx2["defense_predicate_polarities"] == ["RECOVERY"]
+    assert ctx2["fallback_control_profile"]["expected_tactic"] == "Restore"
+    assert ctx2["evidence_uncertainty_reasons"] == [
+        "Defense is not mapped in MITRE D3FEND 1.6.0 (evaluated via defense-name fallback).",
+        "No concrete attack artifacts could be resolved across Tiers 1-3.",
+    ]
+    assert "use the supplied fallback_control_profile" in ctx2["deployment_context"]
+    assert ctx2["ontology_paths"] == [
+        {"subject": "Data Backup", "predicate": "tactic", "object": "Restore"}
+    ]
+
+
+def test_build_assessment_context_caps_ontology_paths_at_25(tmp_path):
+    from residual_severity.ontology import add_attack_artifacts
+
+    csv_path = tmp_path / "pairings.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sample,Execution,Test (T0001),Mega Control,2\n",
+        encoding="utf-8",
+    )
+    d3fend = Graph()
+    d3fend.add((D3FEND.DigitalArtifact, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.monitors, RDF.type, OWL.ObjectProperty))
+    d3fend.add((D3FEND.monitors, RDFS.label, Literal("monitors")))
+    d3fend.add((D3FEND.MegaControl, D3FEND["d3fend-id"], Literal("D3-MC")))
+    d3fend.add((D3FEND.MegaControl, RDFS.label, Literal("Mega Control")))
+    for i in range(30):
+        art = D3FEND[f"Art{i}"]
+        d3fend.add((art, RDF.type, OWL.Class))
+        d3fend.add((art, RDFS.label, Literal(f"Artifact {i:02d}")))
+        d3fend.add((art, RDFS.subClassOf, D3FEND.DigitalArtifact))
+        d3fend.add((D3FEND.MegaControl, D3FEND.monitors, art))
+
+    graph = build_initial_graph(csv_path)
+    ingest_d3fend(graph, d3fend)
+    add_attack_artifacts(graph, "sample", ["Artifact 00"])
+    ctx = build_assessment_context(graph, RS["assessment/2"])
+    assert len(ctx["ontology_paths"]) == 25

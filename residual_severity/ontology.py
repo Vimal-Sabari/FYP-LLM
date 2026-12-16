@@ -1297,47 +1297,57 @@ def build_assessment_context(graph: Graph, assessment: URIRef) -> dict[str, obje
         {_resource_label(graph, item) for item in graph.objects(signature, RS.targetsArtifact)},
         key=str.casefold,
     )
+    raw_direct_artifacts = sorted(
+        {_resource_label(graph, item) for item in graph.objects(signature, RS.directTargetsArtifact)},
+        key=str.casefold,
+    )
+    technique_context_artifacts = sorted(
+        {_resource_label(graph, item) for item in graph.objects(signature, RS.techniqueTargetsArtifact)},
+        key=str.casefold,
+    )
+    if not raw_direct_artifacts and not technique_context_artifacts:
+        direct_attack_artifacts = list(attack_artifacts)
+    else:
+        direct_attack_artifacts = raw_direct_artifacts
+
     defense_artifacts = sorted(
         {_resource_label(graph, item) for item in graph.objects(defense, RS.protectsArtifact)},
         key=str.casefold,
     )
-    closures = _build_artifact_closure_map(graph, set(attack_artifacts) | set(defense_artifacts))
-    shared_artifacts = sorted(
+    closures = _build_artifact_closure_map(
+        graph,
+        set(attack_artifacts)
+        | set(direct_attack_artifacts)
+        | set(technique_context_artifacts)
+        | set(defense_artifacts),
+    )
+    direct_shared_artifacts = sorted(
         {
             name
-            for name in attack_artifacts
+            for name in direct_attack_artifacts
             if any(_are_artifacts_related(name, def_name, closures=closures) for def_name in defense_artifacts)
         },
         key=str.casefold,
     )
+    direct_shared_cf = {name.casefold() for name in direct_shared_artifacts}
+    technique_shared_artifacts = sorted(
+        {
+            name
+            for name in technique_context_artifacts
+            if name.casefold() not in direct_shared_cf
+            and any(_are_artifacts_related(name, def_name, closures=closures) for def_name in defense_artifacts)
+        },
+        key=str.casefold,
+    )
+    shared_artifacts = sorted(
+        set(direct_shared_artifacts) | set(technique_shared_artifacts),
+        key=str.casefold,
+    )
 
-    defense_relationships: list[dict[str, str]] = []
-    for relation in graph.objects(defense, RS.hasRelationship):
-        relationship_name = str(graph.value(relation, RS.name) or "").strip()
-        for artifact in graph.objects(relation, RS.relationshipAppliesToArtifact):
-            defense_relationships.append(
-                {"relationship": relationship_name, "artifact": _resource_label(graph, artifact)}
-            )
-    defense_relationships.sort(key=lambda item: (item["artifact"].casefold(), item["relationship"].casefold()))
+    raw_action_tags = graph.value(signature, RS.attackActionTags)
+    attack_action_tags: list[str] = json.loads(str(raw_action_tags)) if raw_action_tags else []
 
-    ontology_paths = []
-    for artifact_name in attack_artifacts:
-        ontology_paths.append(
-            {"subject": _resource_label(graph, signature), "predicate": "targetsArtifact", "object": artifact_name}
-        )
-    for artifact_name in defense_artifacts:
-        ontology_paths.append(
-            {"subject": _resource_label(graph, defense), "predicate": "protectsArtifact", "object": artifact_name}
-        )
-    for relation in defense_relationships:
-        ontology_paths.append(
-            {
-                "subject": _resource_label(graph, defense),
-                "predicate": relation["relationship"],
-                "object": relation["artifact"],
-            }
-        )
-
+    defense_name = _resource_label(graph, defense)
     d3fend_term = graph.value(defense, OWL.sameAs)
     d3fend_lookup_status = str(graph.value(defense, RS.d3fendLookupStatus) or ("FOUND" if d3fend_term else "NOT_FOUND"))
     assessment_source = "D3FEND_ONTOLOGY" if d3fend_lookup_status == "FOUND" else "DEFENSE_NAME_FALLBACK"
@@ -1347,18 +1357,110 @@ def build_assessment_context(graph: Graph, assessment: URIRef) -> dict[str, obje
         or (graph.value(d3fend_term, D3FEND["d3fend-id"]) if d3fend_term else "")
         or ""
     )
+    fallback_control_profile = (
+        DEFENSE_FALLBACK_METADATA.get(defense_name.casefold())
+        if d3fend_lookup_status == "NOT_FOUND"
+        else None
+    )
+    stored_tactic = str(graph.value(defense, RS.d3fendTactic) or "").strip()
+    if stored_tactic:
+        defense_d3fend_tactic = stored_tactic
+    elif fallback_control_profile is not None:
+        defense_d3fend_tactic = str(fallback_control_profile["expected_tactic"])
+    else:
+        defense_d3fend_tactic = "UNKNOWN"
+
+    defense_relationships: list[dict[str, str]] = []
+    for relation in graph.objects(defense, RS.hasRelationship):
+        relationship_name = str(graph.value(relation, RS.name) or "").strip()
+        polarity = str(
+            graph.value(relation, RS.predicatePolarity)
+            or classify_predicate_polarity(relationship_name)
+        ).strip()
+        for artifact in graph.objects(relation, RS.relationshipAppliesToArtifact):
+            defense_relationships.append(
+                {
+                    "relationship": relationship_name,
+                    "polarity": polarity,
+                    "artifact": _resource_label(graph, artifact),
+                }
+            )
+    defense_relationships.sort(key=lambda item: (item["artifact"].casefold(), item["relationship"].casefold()))
+
+    if defense_relationships:
+        defense_predicate_polarities = sorted(
+            {rel["polarity"] for rel in defense_relationships if rel.get("polarity")}
+        )
+    elif fallback_control_profile is not None:
+        defense_predicate_polarities = [str(fallback_control_profile["expected_polarity"])]
+    else:
+        defense_predicate_polarities = []
+
+    ontology_paths: list[dict[str, str]] = []
+    seen_paths: set[tuple[str, str, str]] = set()
+
+    def _add_path(subj: str, pred: str, obj: str) -> None:
+        key = (subj, pred, obj)
+        if key not in seen_paths and len(ontology_paths) < 25:
+            seen_paths.add(key)
+            ontology_paths.append({"subject": subj, "predicate": pred, "object": obj})
+
+    if defense_d3fend_tactic and defense_d3fend_tactic != "UNKNOWN":
+        _add_path(defense_name, "tactic", defense_d3fend_tactic)
+
+    for relation in defense_relationships:
+        _add_path(
+            defense_name,
+            f"{relation['relationship']} [{relation['polarity']}]",
+            relation["artifact"],
+        )
+
+    for atk_name in attack_artifacts:
+        atk_cf = atk_name.casefold()
+        atk_anc = closures.get(atk_cf, {atk_cf})
+        for def_name in defense_artifacts:
+            def_cf = def_name.casefold()
+            if atk_cf == def_cf:
+                continue
+            if not _are_artifacts_related(atk_name, def_name, closures=closures):
+                continue
+            def_anc = closures.get(def_cf, {def_cf})
+            if def_cf in atk_anc or _ARTIFACT_SUBTYPES.get(atk_cf) == def_cf:
+                _add_path(atk_name, "subClassOf", def_name)
+            elif atk_cf in def_anc or _ARTIFACT_SUBTYPES.get(def_cf) == atk_cf:
+                _add_path(def_name, "subClassOf", atk_name)
+
     raw_json_meta = graph.value(signature, RS.signatureJsonMetadata)
     cuckoo_metadata = json.loads(str(raw_json_meta)) if raw_json_meta else None
+    attack_artifact_tier = str(graph.value(signature, RS.artifactResolutionTier) or "")
+
+    evidence_uncertainty_reasons: list[str] = []
+    if d3fend_lookup_status != "FOUND":
+        evidence_uncertainty_reasons.append(
+            "Defense is not mapped in MITRE D3FEND 1.6.0 (evaluated via defense-name fallback)."
+        )
+    if cuckoo_metadata and cuckoo_metadata.get("metadata_quality") != "verified_from_source":
+        metadata_quality = cuckoo_metadata.get("metadata_quality")
+        raw_limitation = cuckoo_metadata.get("evidence_limitation")
+        evidence_limitation = str(raw_limitation).strip().rstrip(".") if raw_limitation else "none specified"
+        evidence_uncertainty_reasons.append(
+            f"Cuckoo signature metadata quality is '{metadata_quality}' with limitations: {evidence_limitation}."
+        )
+    if attack_artifact_tier == "TIER3_EMPTY":
+        evidence_uncertainty_reasons.append(
+            "No concrete attack artifacts could be resolved across Tiers 1-3."
+        )
 
     deployment_notes = (
-        "The defensive control is assumed operational for evaluation, though actual environment deployment "
-        "and configuration are not verified in input data; do not assume a mapped defense guarantees mitigation."
+        "Baseline evaluation assumption: assume the candidate defense is operationally deployed "
+        "and functioning within its standard documented scope. Do NOT mark uncertainty=true solely "
+        "because host-specific deployment configuration is absent from the input. Do NOT assume "
+        "capabilities outside the defense's documented scope."
     )
     if d3fend_lookup_status != "FOUND":
         deployment_notes += (
-            " NOTE: This defense was NOT FOUND in the MITRE D3FEND ontology. Evaluate its likely defensive "
-            "purpose using reliable cybersecurity domain knowledge based on its name and potential capabilities "
-            "against the observed attack behavior. Do not assume it is ineffective simply because it is absent from D3FEND."
+            " This defense was NOT_FOUND in MITRE D3FEND 1.6.0; use the supplied fallback_control_profile "
+            "(if present) and standard cybersecurity domain knowledge without inventing undocumented capabilities."
         )
 
     context: dict[str, object] = {
@@ -1366,7 +1468,10 @@ def build_assessment_context(graph: Graph, assessment: URIRef) -> dict[str, obje
         "signature_name": _resource_label(graph, signature),
         "signature_description": str(graph.value(signature, RS.signatureDescription) or ""),
         "attack_artifacts": attack_artifacts,
-        "attack_artifact_tier": str(graph.value(signature, RS.artifactResolutionTier) or ""),
+        "direct_attack_artifacts": direct_attack_artifacts,
+        "technique_context_artifacts": technique_context_artifacts,
+        "attack_action_tags": attack_action_tags,
+        "attack_artifact_tier": attack_artifact_tier,
         "attack_artifact_source": str(graph.value(signature, RS.artifactSource) or ""),
         "techniques": techniques,
         "tactics": tactics,
@@ -1379,14 +1484,20 @@ def build_assessment_context(graph: Graph, assessment: URIRef) -> dict[str, obje
             "3": "High: severe malicious impact or direct compromise capability remains.",
             "4+": "Critical: extreme/systemic malicious capability remains.",
         },
-        "defense_name": _resource_label(graph, defense),
+        "defense_name": defense_name,
         "defense_d3fend_id": d3fend_id,
+        "defense_d3fend_tactic": defense_d3fend_tactic,
         "d3fend_lookup_status": d3fend_lookup_status,
         "assessment_source": assessment_source,
         "defense_artifacts": defense_artifacts,
         "defense_relationships": defense_relationships,
+        "defense_predicate_polarities": defense_predicate_polarities,
+        "fallback_control_profile": fallback_control_profile,
         "defense_definition": definition,
         "shared_artifacts": shared_artifacts,
+        "direct_shared_artifacts": direct_shared_artifacts,
+        "technique_shared_artifacts": technique_shared_artifacts,
+        "evidence_uncertainty_reasons": evidence_uncertainty_reasons,
         "deployment_context": deployment_notes,
         "ontology_paths": ontology_paths,
     }
