@@ -33,8 +33,14 @@ def compute_qwk(
     if not gold_labels:
         return math.nan
 
-    low = min(min_rating, min(gold_labels), min(pred_labels))
-    high = max(max_rating, max(gold_labels), max(pred_labels))
+    low = min_rating
+    high = max_rating
+    if low > high:
+        raise ValueError("min_rating must not exceed max_rating")
+    if any(label < low or label > high for label in gold_labels + pred_labels):
+        raise ValueError(
+            f"gold and predicted labels must be within [{low}, {high}]"
+        )
     num_ratings = high - low + 1
     if num_ratings <= 1:
         return 1.0
@@ -121,6 +127,8 @@ def evaluate_summary_against_gold(
 
     gold_rs: list[int] = []
     pred_rs: list[int] = []
+    baseline_rs: list[int] = []
+    baseline_gold_rs: list[int] = []
     skipped_unmatched = 0
     skipped_non_numeric = 0
     effect_total = 0
@@ -142,6 +150,11 @@ def evaluate_summary_against_gold(
         gold_rs.append(g_val)
         pred_rs.append(p_val)
 
+        initial_val = _parse_int(pred.get("Initial_Severity"))
+        if initial_val is not None:
+            baseline_gold_rs.append(g_val)
+            baseline_rs.append(initial_val)
+
         gold_effect = (gold.get("Gold_Defense_Effect_Type") or "").strip().lower()
         pred_effect = (pred.get("Defense_Effect_Type") or "").strip().lower()
         if gold_effect:
@@ -156,6 +169,18 @@ def evaluate_summary_against_gold(
     qwk = compute_qwk(gold_rs, pred_rs, min_rating=0, max_rating=4) if total_eval else math.nan
     effect_accuracy = (effect_correct / effect_total) if effect_total else None
 
+    baseline_exact = sum(g == p for g, p in zip(baseline_gold_rs, baseline_rs))
+    baseline_total = len(baseline_rs)
+    baseline_exact_accuracy = (baseline_exact / baseline_total) if baseline_total else math.nan
+    baseline_mae = (
+        sum(abs(g - p) for g, p in zip(baseline_gold_rs, baseline_rs)) / baseline_total
+        if baseline_total else math.nan
+    )
+    baseline_qwk = (
+        compute_qwk(baseline_gold_rs, baseline_rs, min_rating=0, max_rating=4)
+        if baseline_total else math.nan
+    )
+
     return {
         "gold_rows": len(gold_rows),
         "evaluated_rows": total_eval,
@@ -163,8 +188,13 @@ def evaluate_summary_against_gold(
         "skipped_non_numeric_rows": skipped_non_numeric,
         "exact_matches": exact_matches,
         "exact_match_accuracy": exact_accuracy,
+        "full_dataset_exact_match_accuracy": exact_matches / len(gold_rows) if gold_rows else math.nan,
         "mae": mae,
         "qwk": qwk,
+        "baseline_exact_matches": baseline_exact,
+        "baseline_exact_match_accuracy": baseline_exact_accuracy,
+        "baseline_mae": baseline_mae,
+        "baseline_qwk": baseline_qwk,
         "effect_type_evaluated": effect_total,
         "effect_type_correct": effect_correct,
         "effect_type_accuracy": effect_accuracy,
@@ -218,8 +248,13 @@ def main(argv: list[str] | None = None) -> int:
         f"  Exact-Match Accuracy                : {_format_metric(report['exact_match_accuracy'], as_percent=True)} "
         f"({report['exact_matches']}/{report['evaluated_rows']})"
     )
+    print(f"  Exact-Match Accuracy (full gold)    : {_format_metric(report['full_dataset_exact_match_accuracy'], as_percent=True)}")
     print(f"  Mean Absolute Error (MAE)           : {_format_metric(report['mae'])}")
     print(f"  Quadratic Weighted Kappa (0..4)     : {_format_metric(report['qwk'])}")
+    print(
+        f"  Initial-Severity Baseline            : {_format_metric(report['baseline_exact_match_accuracy'], as_percent=True)} "
+        f"exact, MAE {_format_metric(report['baseline_mae'])}, QWK {_format_metric(report['baseline_qwk'])}"
+    )
     if report["effect_type_accuracy"] is not None:
         print(
             f"  Defense_Effect_Type Accuracy        : {_format_metric(report['effect_type_accuracy'], as_percent=True)} "

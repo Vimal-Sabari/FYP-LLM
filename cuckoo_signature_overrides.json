@@ -1,0 +1,15 @@
+[
+  {
+    "name": "dumped_buffer",
+    "description": "One or more potentially interesting memory buffers were extracted, typically indicating memory dumping or buffer extraction activity.",
+    "severity": 2,
+    "categories": ["defense_evasion", "indicator_removal"],
+    "ttp": ["T1070.004"],
+    "monitored_apis": [],
+    "trigger_type": null,
+    "detection_logic_summary": "Curated fallback metadata indicates potentially interesting memory buffers were extracted.",
+    "indicators": ["memory buffer extraction", "buffer dump"],
+    "source_file": "cuckoo_signature_overrides.json",
+    "metadata_quality": "curated_verified"
+  }
+]

@@ -31,8 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--signature-overrides",
         type=Path,
-        default=None,
-        help="Optional JSON file providing curated metadata for signatures missing from cuckoo_signatures.json.",
+        default=project_root / "cuckoo_signature_overrides.json",
+        help="JSON file providing curated metadata for signatures missing from cuckoo_signatures.json.",
     )
     parser.add_argument("--d3fend", default=D3FEND_ONTOLOGY_URL, help="D3FEND OWL/TTL URL or local file")
     parser.add_argument("--output", type=Path, default=project_root / "output" / "residual_severity.ttl")

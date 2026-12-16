@@ -1,0 +1,31 @@
+{
+  "gold_rows": 144,
+  "evaluated_rows": 144,
+  "exact_matches": 69,
+  "exact_match_accuracy": 0.4791666666666667,
+  "mae": 0.7222222222222222,
+  "qwk": 0.304742970746947,
+  "baseline_exact_matches": 73,
+  "baseline_exact_match_accuracy": 0.5069444444444444,
+  "baseline_mae": 0.6736111111111112,
+  "baseline_qwk": 0.28081417263475317,
+  "gold_distribution": {
+    "0": 12,
+    "1": 48,
+    "2": 67,
+    "3": 17
+  },
+  "prediction_distribution": {
+    "0": 11,
+    "1": 7,
+    "2": 87,
+    "3": 30,
+    "4": 9
+  },
+  "initial_severity_distribution": {
+    "1": 8,
+    "2": 95,
+    "3": 32,
+    "4": 9
+  }
+}

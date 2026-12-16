@@ -45,7 +45,11 @@ def test_compute_qwk_and_gold_evaluation(tmp_path, capsys):
     assert report["skipped_non_numeric_rows"] == 1
     assert report["exact_matches"] == 1
     assert math.isclose(report["exact_match_accuracy"], 1.0 / 3.0)
+    assert math.isclose(report["full_dataset_exact_match_accuracy"], 1.0 / 4.0)
     assert math.isclose(report["mae"], (0 + 1 + 2) / 3.0)
+    assert report["baseline_exact_matches"] == 1
+    assert math.isclose(report["baseline_exact_match_accuracy"], 1.0 / 3.0)
+    assert math.isclose(report["baseline_mae"], (2 + 2 + 0) / 3.0)
     assert report["effect_type_evaluated"] == 3
     assert report["effect_type_correct"] == 3
     assert math.isclose(report["effect_type_accuracy"], 1.0)
@@ -60,4 +64,6 @@ def test_compute_qwk_and_gold_evaluation(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "GOLD EVALUATION & INVARIANT AUDIT" in out
+    assert "Exact-Match Accuracy (full gold)" in out
+    assert "Initial-Severity Baseline" in out
     assert "Quadratic Weighted Kappa (0..4)" in out

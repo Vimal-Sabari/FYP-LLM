@@ -60,6 +60,8 @@ python -m residual_severity --resume
 
 `--resume` reuses prior model results only when the CSV hash, `cuckoo_signatures.json` hash, prompt version, pipeline cache version, MiST-8B model/endpoint, D3FEND version, and per-signature evidence fingerprints all match.
 
+A project-level curated metadata fallback is available at `cuckoo_signature_overrides.json` for missing signature names. It is used only when the primary metadata source has no matching record and is marked as curated override evidence.
+
 ## Summary CSV Output Columns
 
 The exported `output/residual_severity_summary.csv` includes:
