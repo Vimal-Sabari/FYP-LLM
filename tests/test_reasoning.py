@@ -37,7 +37,7 @@ def test_builds_ontology_context_and_persists_valid_rs(tmp_path):
         def complete_json(self, system_prompt, payload, response_schema):
             assert "ontology_paths" in payload
             assert payload["shared_artifacts"] == ["System Call"]
-            assert response_schema["properties"]["residual_severity"]["type"] == "INTEGER"
+            assert response_schema["properties"]["residual_severity"]["type"] == "integer"
             assert response_schema["properties"]["residual_severity"]["enum"] == [0, 1, 2]
             return {
                 "attack_artifacts": ["System Call"],
@@ -243,3 +243,33 @@ def test_build_assessment_context_caps_ontology_paths_at_25(tmp_path):
     add_attack_artifacts(graph, "sample", ["Artifact 00"])
     ctx = build_assessment_context(graph, RS["assessment/2"])
     assert len(ctx["ontology_paths"]) == 25
+
+
+def test_bounded_reasoning_schema_causal_order_and_constraints():
+    from residual_severity.reasoning import _bounded_reasoning_schema
+
+    schema = _bounded_reasoning_schema(3)
+    assert schema["type"] == "object"
+    assert schema["additionalProperties"] is False
+    assert schema["required"] == [
+        "attack_behavior",
+        "defense_effect_type",
+        "coverage_reasoning",
+        "remaining_attack_capability",
+        "mitigation_level",
+        "residual_severity",
+        "uncertainty_factors",
+        "uncertainty",
+    ]
+    props = schema["properties"]
+    assert set(props.keys()) == set(schema["required"])
+    assert props["residual_severity"] == {"type": "integer", "enum": [0, 1, 2, 3]}
+    assert props["defense_effect_type"]["enum"] == [
+        "preventive",
+        "restrictive",
+        "detective",
+        "recovery",
+        "unrelated",
+        "uncertain",
+    ]
+    assert props["mitigation_level"]["enum"] == ["none", "partial", "substantial", "complete"]

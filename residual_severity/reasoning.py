@@ -341,16 +341,51 @@ def infer_attack_artifacts_tier3(
     return validated
 
 
-def _bounded_reasoning_schema(initial_severity: int) -> dict[str, Any]:
-    """Return a copy of the reasoning schema constraining residual_severity to [0, initial_severity]."""
-    schema = dict(_REASONING_RESPONSE_SCHEMA)
-    properties = dict(_REASONING_RESPONSE_SCHEMA["properties"])
-    properties["residual_severity"] = {
-        "type": "INTEGER",
-        "enum": list(range(int(initial_severity) + 1)),
+def _bounded_reasoning_schema(initial_severity: int) -> dict[str, object]:
+    """Return causally ordered JSON schema constraining residual_severity to [0, initial_severity]."""
+    return {
+        "type": "object",
+        "required": [
+            "attack_behavior",
+            "defense_effect_type",
+            "coverage_reasoning",
+            "remaining_attack_capability",
+            "mitigation_level",
+            "residual_severity",
+            "uncertainty_factors",
+            "uncertainty",
+        ],
+        "properties": {
+            "attack_behavior": {"type": "string"},
+            "defense_effect_type": {
+                "type": "string",
+                "enum": [
+                    "preventive",
+                    "restrictive",
+                    "detective",
+                    "recovery",
+                    "unrelated",
+                    "uncertain",
+                ],
+            },
+            "coverage_reasoning": {"type": "string"},
+            "remaining_attack_capability": {"type": "string"},
+            "mitigation_level": {
+                "type": "string",
+                "enum": ["none", "partial", "substantial", "complete"],
+            },
+            "residual_severity": {
+                "type": "integer",
+                "enum": list(range(0, int(initial_severity) + 1)),
+            },
+            "uncertainty_factors": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+            "uncertainty": {"type": "boolean"},
+        },
+        "additionalProperties": False,
     }
-    schema["properties"] = properties
-    return schema
 
 
 def estimate_residual_severity(
