@@ -104,3 +104,63 @@ def test_remote_d3fend_timeout_has_actionable_message(monkeypatch, tmp_path):
 
     with pytest.raises(RuntimeError, match="provide a local ontology with --d3fend"):
         ontology._load_d3fend_graph("https://example.test/d3fend.owl")
+
+
+def test_extract_d3fend_tactic_handles_restrictions_ancestors_and_cycles(tmp_path):
+    from rdflib import BNode
+    from residual_severity.ontology import _extract_d3fend_tactic
+
+    d3fend = Graph()
+    d3fend.add((D3FEND.Isolate, RDFS.label, Literal("Isolate")))
+    d3fend.add((D3FEND.Harden, RDFS.label, Literal("Harden")))
+    d3fend.add((D3FEND.Detect, RDFS.label, Literal("Detect")))
+    d3fend.add((D3FEND.Restore, RDFS.label, Literal("Restore")))
+
+    # Case 1: Ancestor with owl:Restriction (enables -> someValuesFrom Isolate)
+    d3fend.add((D3FEND.ExecutionIsolation, RDFS.label, Literal("Execution Isolation")))
+    r1 = BNode()
+    d3fend.add((r1, RDF.type, OWL.Restriction))
+    d3fend.add((r1, OWL.onProperty, D3FEND.enables))
+    d3fend.add((r1, OWL.someValuesFrom, D3FEND.Isolate))
+    d3fend.add((D3FEND.ExecutionIsolation, RDFS.subClassOf, r1))
+
+    d3fend.add((D3FEND.ExecutableAllowlisting, D3FEND["d3fend-id"], Literal("D3-EAL")))
+    d3fend.add((D3FEND.ExecutableAllowlisting, RDFS.label, Literal("Executable Allowlisting")))
+    d3fend.add((D3FEND.ExecutableAllowlisting, RDFS.subClassOf, D3FEND.ExecutionIsolation))
+
+    # Case 2: Direct ancestor in D3FEND_TACTIC_LABELS + cycle guard
+    d3fend.add((D3FEND.CustomRestore, D3FEND["d3fend-id"], Literal("D3-CR")))
+    d3fend.add((D3FEND.CustomRestore, RDFS.label, Literal("Custom Restore")))
+    d3fend.add((D3FEND.CustomRestore, RDFS.subClassOf, D3FEND.Restore))
+    d3fend.add((D3FEND.Restore, RDFS.subClassOf, D3FEND.CustomRestore))
+
+    # Case 3: Restriction using allValuesFrom / hasValue
+    d3fend.add((D3FEND.DirectDetect, D3FEND["d3fend-id"], Literal("D3-DD")))
+    d3fend.add((D3FEND.DirectDetect, RDFS.label, Literal("Direct Detect")))
+    r2 = BNode()
+    d3fend.add((r2, RDF.type, OWL.Restriction))
+    d3fend.add((r2, OWL.onProperty, D3FEND.enables))
+    d3fend.add((r2, OWL.hasValue, D3FEND.Detect))
+    d3fend.add((D3FEND.DirectDetect, RDFS.subClassOf, r2))
+
+    # Case 4: Unlinked -> UNKNOWN
+    d3fend.add((D3FEND.NoTactic, D3FEND["d3fend-id"], Literal("D3-NT")))
+    d3fend.add((D3FEND.NoTactic, RDFS.label, Literal("No Tactic")))
+
+    assert _extract_d3fend_tactic(d3fend, D3FEND.ExecutableAllowlisting) == "Isolate"
+    assert _extract_d3fend_tactic(d3fend, D3FEND.CustomRestore) == "Restore"
+    assert _extract_d3fend_tactic(d3fend, D3FEND.DirectDetect) == "Detect"
+    assert _extract_d3fend_tactic(d3fend, D3FEND.NoTactic) == "UNKNOWN"
+
+    # Verify ingest_d3fend persists RS.d3fendTactic on FOUND defenses
+    csv_path = tmp_path / "pairings.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sample,Execution,Test (T0001),Executable Allowlisting,1\n"
+        "sample,Execution,Test (T0001),Missing Defense,1\n",
+        encoding="utf-8",
+    )
+    graph = build_initial_graph(csv_path)
+    ingest_d3fend(graph, d3fend)
+    assert str(graph.value(RS["defensive-technique/Executable%20Allowlisting"], RS.d3fendTactic)) == "Isolate"
+    assert graph.value(RS["defensive-technique/Missing%20Defense"], RS.d3fendTactic) is None

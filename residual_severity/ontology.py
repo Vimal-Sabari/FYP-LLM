@@ -1,5 +1,6 @@
 """RDF vocabulary and Phase 1 graph construction."""
 
+from collections import deque
 import csv
 import hashlib
 import json
@@ -553,6 +554,44 @@ def classify_predicate_polarity(predicate_label: str) -> str:
     return "OTHER"
 
 
+def _extract_d3fend_tactic(d3fend_graph: Graph, defense_uri: URIRef) -> str:
+    """Resolve the top-level D3FEND tactic for a defense via ancestor and enables traversal."""
+    found_tactics: set[str] = set()
+    visited: set[URIRef] = set()
+    queue: deque[URIRef] = deque([defense_uri])
+
+    def _record_tactic_if_valid(target: object) -> None:
+        if isinstance(target, URIRef):
+            label = _preferred_label(d3fend_graph, target)
+            if label and label in D3FEND_TACTIC_LABELS:
+                found_tactics.add(label)
+
+    while queue:
+        current = queue.popleft()
+        if current in visited:
+            continue
+        visited.add(current)
+
+        _record_tactic_if_valid(current)
+
+        for target in d3fend_graph.objects(current, D3FEND.enables):
+            _record_tactic_if_valid(target)
+
+        for parent in d3fend_graph.objects(current, RDFS.subClassOf):
+            if isinstance(parent, URIRef):
+                if parent not in visited:
+                    queue.append(parent)
+            else:
+                if d3fend_graph.value(parent, OWL.onProperty) == D3FEND.enables:
+                    for restriction_pred in (OWL.someValuesFrom, OWL.allValuesFrom, OWL.hasValue):
+                        for target in d3fend_graph.objects(parent, restriction_pred):
+                            _record_tactic_if_valid(target)
+
+    if not found_tactics:
+        return "UNKNOWN"
+    return sorted(found_tactics)[0]
+
+
 def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL) -> dict[str, Any]:
     """Merge D3FEND RDF and map exact defense labels and ATT&CK techniques to artifacts.
 
@@ -602,6 +641,8 @@ def ingest_d3fend(graph: Graph, source: str | Path | Graph = D3FEND_ONTOLOGY_URL
         term = next(iter(matches))
         graph.add((defense, OWL.sameAs, term))
         graph.set((defense, RS.d3fendLookupStatus, Literal("FOUND")))
+        tactic = _extract_d3fend_tactic(d3fend_graph, term)
+        graph.set((defense, RS.d3fendTactic, Literal(tactic)))
         d3fend_id = next(iter(d3fend_graph.objects(term, D3FEND["d3fend-id"])), None)
         if d3fend_id is not None:
             graph.set((defense, RS.d3fendId, Literal(str(d3fend_id))))
