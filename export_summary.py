@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 from rdflib import Graph, RDF, RDFS
+from rdflib.namespace import OWL
 from residual_severity.ontology import RS
 
 
@@ -24,6 +25,12 @@ def _write_summary(destination: Path, graph: Graph, assessments: list) -> None:
             "Uncertainty",
             "Remaining_Attack_Capability",
             "Reasoning",
+            "D3FEND_Tactic",
+            "Defense_Effect_Type",
+            "Mitigation_Level",
+            "Evidence_Uncertainty",
+            "LLM_Uncertainty",
+            "Uncertainty_Factors",
         ])
         for assessment in assessments:
             source_row = str(graph.value(assessment, RS.sourceRow) or "")
@@ -49,6 +56,12 @@ def _write_summary(destination: Path, graph: Graph, assessments: list) -> None:
             uncertainty_val = str(graph.value(assessment, RS.uncertainty) or "false").lower() == "true"
             rem_cap = str(graph.value(assessment, RS.remainingAttackCapability) or "")
             reason = str(graph.value(assessment, RS.reasoning) or "")
+            d3fend_tactic = str(graph.value(defense, RS.d3fendTactic) or "")
+            defense_effect_type = str(graph.value(assessment, RS.defenseEffectType) or "")
+            mitigation_level = str(graph.value(assessment, RS.mitigationLevel) or "")
+            evidence_uncertainty_val = str(graph.value(assessment, RS.evidenceUncertainty) or "false").lower() == "true"
+            llm_uncertainty_val = str(graph.value(assessment, RS.llmUncertainty) or "false").lower() == "true"
+            uncertainty_factors = str(graph.value(assessment, RS.uncertaintyFactors) or "")
             writer.writerow([
                 source_row,
                 sig_name,
@@ -62,6 +75,12 @@ def _write_summary(destination: Path, graph: Graph, assessments: list) -> None:
                 uncertainty_val,
                 rem_cap,
                 reason,
+                d3fend_tactic,
+                defense_effect_type,
+                mitigation_level,
+                evidence_uncertainty_val,
+                llm_uncertainty_val,
+                uncertainty_factors,
             ])
 
 

@@ -129,7 +129,29 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
 
     summary_csv = tmp_path / "summary.csv"
     export_summary_csv(output_ttl, summary_csv)
-    rows = list(csv.DictReader(summary_csv.open(encoding="utf-8-sig")))
+    with summary_csv.open(encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        assert reader.fieldnames == [
+            "CSV_Row",
+            "Signature",
+            "Defense",
+            "D3FEND_ID",
+            "D3FEND_Lookup_Status",
+            "Assessment_Source",
+            "Initial_Severity",
+            "Residual_Severity",
+            "Status",
+            "Uncertainty",
+            "Remaining_Attack_Capability",
+            "Reasoning",
+            "D3FEND_Tactic",
+            "Defense_Effect_Type",
+            "Mitigation_Level",
+            "Evidence_Uncertainty",
+            "LLM_Uncertainty",
+            "Uncertainty_Factors",
+        ]
+        rows = list(reader)
     assert len(rows) == 3
 
     # Row 1: FOUND in D3FEND
@@ -139,6 +161,11 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[0]["Assessment_Source"] == "D3FEND_ONTOLOGY"
     assert rows[0]["Residual_Severity"] == "1"
     assert rows[0]["Uncertainty"] == "False"
+    assert rows[0]["Defense_Effect_Type"] == "restrictive"
+    assert rows[0]["Mitigation_Level"] == "partial"
+    assert rows[0]["Evidence_Uncertainty"] == "False"
+    assert rows[0]["LLM_Uncertainty"] == "False"
+    assert json.loads(rows[0]["Uncertainty_Factors"]) == []
 
     # Row 2: NOT_FOUND in D3FEND, assessed via DEFENSE_NAME_FALLBACK; deterministic uncertainty floor sets Uncertainty=True
     assert rows[1]["Defense"] == "Data Backup"
@@ -147,12 +174,12 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[1]["Assessment_Source"] == "DEFENSE_NAME_FALLBACK"
     assert rows[1]["Residual_Severity"] == "1"
     assert rows[1]["Uncertainty"] == "True"
-
-    out_graph = Graph().parse(str(output_ttl), format="turtle")
-    row2_assessment = RS["assessment/3"]
-    assert str(out_graph.value(row2_assessment, RS.evidenceUncertainty)).lower() == "true"
-    assert str(out_graph.value(row2_assessment, RS.llmUncertainty)).lower() == "false"
-    assert str(out_graph.value(row2_assessment, RS.uncertainty)).lower() == "true"
+    assert rows[1]["D3FEND_Tactic"] == ""
+    assert rows[1]["Defense_Effect_Type"] == "recovery"
+    assert rows[1]["Mitigation_Level"] == "partial"
+    assert rows[1]["Evidence_Uncertainty"] == "True"
+    assert rows[1]["LLM_Uncertainty"] == "False"
+    assert "not mapped in MITRE D3FEND 1.6.0" in rows[1]["Uncertainty_Factors"]
 
     # Row 3: NOT_FOUND in D3FEND, ambiguous mechanism flagged with Uncertainty == True
     assert rows[2]["Defense"] == "Custom Unknown Control X"
@@ -160,6 +187,10 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[2]["Assessment_Source"] == "DEFENSE_NAME_FALLBACK"
     assert rows[2]["Residual_Severity"] == "2"
     assert rows[2]["Uncertainty"] == "True"
+    assert rows[2]["Defense_Effect_Type"] == "uncertain"
+    assert rows[2]["Mitigation_Level"] == "none"
+    assert rows[2]["Evidence_Uncertainty"] == "True"
+    assert rows[2]["LLM_Uncertainty"] == "True"
 
 
 def test_defense_fallback_metadata_profiles_and_provenance():
@@ -178,3 +209,25 @@ def test_defense_fallback_metadata_profiles_and_provenance():
         assert profile["expected_polarity"] in {"PREVENTIVE", "RESTRICTIVE", "DETECTIVE", "RECOVERY", "OTHER"}
         assert isinstance(profile["target_artifacts"], list) and profile["target_artifacts"]
         assert isinstance(profile["scope_note"], str) and profile["scope_note"].strip()
+
+
+def test_export_summary_owl_same_as_fallback_without_lookup_status(tmp_path):
+    from residual_severity.ontology import build_initial_graph
+
+    csv_path = tmp_path / "legacy.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sig1,Execution,Exec (T1000),File Encryption,2\n",
+        encoding="utf-8",
+    )
+    g = build_initial_graph(csv_path)
+    defense = RS["defensive-technique/File%20Encryption"]
+    g.add((defense, OWL.sameAs, D3FEND.FileEncryption))
+    ttl_path = tmp_path / "legacy.ttl"
+    g.serialize(destination=str(ttl_path), format="turtle")
+
+    out_csv = tmp_path / "legacy_summary.csv"
+    export_summary_csv(ttl_path, out_csv)
+    rows = list(csv.DictReader(out_csv.open(encoding="utf-8-sig")))
+    assert rows[0]["D3FEND_Lookup_Status"] == "FOUND"
+    assert rows[0]["Assessment_Source"] == "D3FEND_ONTOLOGY"

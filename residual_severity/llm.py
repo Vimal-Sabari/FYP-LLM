@@ -130,6 +130,7 @@ class MistJsonClient:
                 "format": _to_json_schema(response_schema),
                 "options": {
                     "temperature": 0,
+                    "seed": int(os.getenv("MIST_SEED", "42")),
                     "num_ctx": int(os.getenv("MIST_NUM_CTX", "16384")),
                 },
             }

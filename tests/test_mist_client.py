@@ -39,6 +39,7 @@ def test_mist_client_sends_ollama_structured_json_request(monkeypatch):
     assert body["model"] == DEFAULT_MIST_MODEL
     assert body["stream"] is False
     assert body["options"]["temperature"] == 0
+    assert body["options"]["seed"] == 42
     assert body["format"]["type"] == "object"
 
 
@@ -94,4 +95,42 @@ def test_mist_client_rejects_invalid_timeout(monkeypatch):
     monkeypatch.setenv("MIST_REQUEST_TIMEOUT", "not-a-number")
     with pytest.raises(ValueError, match="MIST_REQUEST_TIMEOUT"):
         MistJsonClient()
+
+
+def test_mist_client_preserves_schema_key_order_and_custom_seed(monkeypatch):
+    from residual_severity.reasoning import _bounded_reasoning_schema
+
+    requests = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps({"message": {"content": '{"residual_severity": 1}'}}).encode("utf-8")
+
+    monkeypatch.setattr(llm, "urlopen", lambda req, timeout: (requests.append(req), Response())[1])
+    monkeypatch.setenv("MIST_SEED", "123")
+
+    client = MistJsonClient()
+    schema = _bounded_reasoning_schema(2)
+    client.complete_json("system", {"a": 1}, schema)
+
+    body = json.loads(requests[0].data.decode("utf-8"))
+    assert body["options"]["seed"] == 123
+    expected_order = [
+        "attack_behavior",
+        "defense_effect_type",
+        "coverage_reasoning",
+        "remaining_attack_capability",
+        "mitigation_level",
+        "residual_severity",
+        "uncertainty_factors",
+        "uncertainty",
+    ]
+    assert body["format"]["required"] == expected_order
+    assert list(body["format"]["properties"].keys()) == expected_order
 

@@ -83,6 +83,10 @@ def main(argv: list[str] | None = None) -> int:
                 r for r in all_rows if r.get("Residual_Severity", "").upper() not in _SKIPPED_STATUSES
             ]
             pred_dist = _Counter(r["Residual_Severity"] for r in evaluated)
+            effect_dist = _Counter((r.get("Defense_Effect_Type") or "unknown") for r in evaluated)
+            ev_uncertain_count = sum(1 for r in all_rows if r.get("Evidence_Uncertainty") == "True")
+            llm_uncertain_count = sum(1 for r in all_rows if r.get("LLM_Uncertainty") == "True")
+            final_uncertain_count = sum(1 for r in all_rows if r.get("Uncertainty") == "True")
             sep = "=" * 54
             print(f"\n{sep}")
             print("  PIPELINE SUMMARY")
@@ -91,6 +95,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  Skipped / unmapped rows   : {len(skipped)}")
             print(f"  Evaluated                 : {len(evaluated)}")
             print(f"  Prediction distribution   : { {k: v for k, v in sorted(pred_dist.items())} }")
+            print(f"  Defense_Effect_Type       : { {k: v for k, v in sorted(effect_dist.items())} }")
+            print(f"  Evidence_Uncertainty=True : {ev_uncertain_count}")
+            print(f"  LLM_Uncertainty=True      : {llm_uncertain_count}")
+            print(f"  Final_Uncertainty=True    : {final_uncertain_count}")
             print(sep)
             print("  NOTE: Accuracy must be computed over the")
             print(f"  {len(evaluated)} evaluated rows only.")

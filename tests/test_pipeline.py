@@ -213,3 +213,81 @@ def test_pipeline_signature_overrides_sha256_and_resume_guard(tmp_path):
             resume=True,
             signature_overrides_path=overrides_path,
         )
+
+
+def test_cli_main_prints_extended_pipeline_summary(tmp_path, monkeypatch, capsys):
+    from residual_severity import __main__ as cli_main
+
+    csv_path = tmp_path / "data.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sig1,Execution,Exec (T0001),System Call Filtering,2\n",
+        encoding="utf-8",
+    )
+    meta_path = tmp_path / "cuckoo.json"
+    meta_path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "sig1",
+                    "description": "Calls NtAllocateVirtualMemory",
+                    "severity": 2,
+                    "monitored_apis": ["NtAllocateVirtualMemory"],
+                    "detection_logic_summary": "Flags memory call",
+                    "indicators": ["mem"],
+                    "source_file": "sig1.py",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    d3fend = Graph()
+    d3fend.add((D3FEND.DigitalArtifact, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.SystemCall, RDF.type, OWL.Class))
+    d3fend.add((D3FEND.SystemCall, RDFS.label, Literal("System Call")))
+    d3fend.add((D3FEND.SystemCall, RDFS.subClassOf, D3FEND.DigitalArtifact))
+    d3fend.add((D3FEND.SystemCallFiltering, D3FEND["d3fend-id"], Literal("D3-SCF")))
+    d3fend.add((D3FEND.SystemCallFiltering, RDFS.label, Literal("System Call Filtering")))
+    d3fend.add((D3FEND.SystemCallFiltering, D3FEND.filters, D3FEND.SystemCall))
+    d3fend.add((D3FEND.filters, RDF.type, OWL.ObjectProperty))
+    d3fend.add((D3FEND.filters, RDFS.label, Literal("filters")))
+    d3fend_ttl = tmp_path / "d3fend.ttl"
+    d3fend.serialize(destination=str(d3fend_ttl), format="turtle")
+
+    class FakeMist:
+        def __init__(self, **kwargs):
+            self.model = kwargs.get("model", "mist-8b")
+            self.base_url = kwargs.get("base_url", "http://localhost:11434")
+
+        def complete_json(self, system_prompt, payload, response_schema):
+            return {
+                "attack_behavior": "Allocates memory.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Filtering restricts memory calls.",
+                "remaining_attack_capability": "Partial restriction only.",
+                "mitigation_level": "partial",
+                "residual_severity": 1,
+                "uncertainty_factors": [],
+                "uncertainty": False,
+            }
+
+    monkeypatch.setattr(cli_main, "MistJsonClient", FakeMist)
+    out_ttl = tmp_path / "out.ttl"
+    rc = cli_main.main(
+        [
+            "--csv",
+            str(csv_path),
+            "--cuckoo-metadata",
+            str(meta_path),
+            "--d3fend",
+            str(d3fend_ttl),
+            "--output",
+            str(out_ttl),
+        ]
+    )
+    assert rc == 0
+    stdout = capsys.readouterr().out
+    assert "Defense_Effect_Type       : {'restrictive': 1}" in stdout
+    assert "Evidence_Uncertainty=True : 0" in stdout
+    assert "LLM_Uncertainty=True      : 0" in stdout
+    assert "Final_Uncertainty=True    : 0" in stdout
