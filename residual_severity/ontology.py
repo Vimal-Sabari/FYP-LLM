@@ -542,6 +542,46 @@ D3FEND_TACTIC_LABELS: frozenset[str] = frozenset({
     "Model", "Harden", "Detect", "Isolate", "Deceive", "Evict", "Restore"
 })
 
+DEFENSE_FALLBACK_METADATA: dict[str, dict[str, object]] = {
+    "data backup": {
+        "expected_tactic": "Restore",
+        "expected_polarity": "RECOVERY",
+        "target_artifacts": ["File", "Document File", "System Configuration Database"],
+        "scope_note": (
+            "Recovery control that restores files or system state after modification or "
+            "encryption; does not prevent malware execution, credential theft, or exfiltration. "
+            "Offline/immutable configuration is unverified."
+        ),
+    },
+    "mandatory access control": {
+        "expected_tactic": "Isolate",
+        "expected_polarity": "RESTRICTIVE",
+        "target_artifacts": ["File", "Process", "Executable File", "Windows Registry Key"],
+        "scope_note": (
+            "OS-enforced security labeling policy restricting process access to files, memory, "
+            "and system objects beyond discretionary user permissions; scope depends on policy rules."
+        ),
+    },
+    "registry access control": {
+        "expected_tactic": "Harden",
+        "expected_polarity": "RESTRICTIVE",
+        "target_artifacts": ["Windows Registry Key", "Windows Registry Value"],
+        "scope_note": (
+            "Restricts read/write/delete permissions on Windows Registry keys and values, "
+            "constraining registry-based persistence and configuration tampering."
+        ),
+    },
+    "system policy restrictions": {
+        "expected_tactic": "Harden",
+        "expected_polarity": "RESTRICTIVE",
+        "target_artifacts": ["Executable File", "Process", "Windows Registry Key", "System Call"],
+        "scope_note": (
+            "OS administrative policies (e.g., Group Policy, AppLocker/SRP, UAC/script policies) "
+            "restricting execution or system modifications; exact enforced rules are unverified."
+        ),
+    },
+}
+
 
 def classify_predicate_polarity(predicate_label: str) -> str:
     """Classify a D3FEND object-property label into a deterministic polarity bucket."""

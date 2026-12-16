@@ -149,3 +149,21 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[2]["Assessment_Source"] == "DEFENSE_NAME_FALLBACK"
     assert rows[2]["Residual_Severity"] == "2"
     assert rows[2]["Uncertainty"] == "True"
+
+
+def test_defense_fallback_metadata_profiles_and_provenance():
+    from residual_severity.ontology import DEFENSE_FALLBACK_METADATA, D3FEND_TACTIC_LABELS
+
+    expected_keys = {
+        "data backup",
+        "mandatory access control",
+        "registry access control",
+        "system policy restrictions",
+    }
+    assert set(DEFENSE_FALLBACK_METADATA.keys()) == expected_keys
+    for key, profile in DEFENSE_FALLBACK_METADATA.items():
+        assert key == key.lower()
+        assert profile["expected_tactic"] in D3FEND_TACTIC_LABELS
+        assert profile["expected_polarity"] in {"PREVENTIVE", "RESTRICTIVE", "DETECTIVE", "RECOVERY", "OTHER"}
+        assert isinstance(profile["target_artifacts"], list) and profile["target_artifacts"]
+        assert isinstance(profile["scope_note"], str) and profile["scope_note"].strip()
