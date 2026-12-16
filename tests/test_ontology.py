@@ -1,8 +1,52 @@
 import csv
 
-from rdflib import RDF, XSD
+from rdflib import RDF, RDFS, XSD
+from rdflib.namespace import OWL
 
-from residual_severity.ontology import RS, build_initial_graph, save_graph
+from residual_severity.ontology import (
+    CLASS_NAMES,
+    DATATYPE_PROPERTY_NAMES,
+    OBJECT_PROPERTY_NAMES,
+    RS,
+    build_initial_graph,
+    create_schema,
+    save_graph,
+)
+
+
+def test_create_schema_includes_existing_and_extended_owl_properties():
+    graph = create_schema()
+
+    assert len(CLASS_NAMES) == 8
+    assert len(OBJECT_PROPERTY_NAMES) == 17
+    assert len(DATATYPE_PROPERTY_NAMES) == 34
+
+    for name in CLASS_NAMES:
+        assert (RS[name], RDF.type, OWL.Class) in graph
+        assert str(graph.value(RS[name], RDFS.label)) == name
+
+    for name in (
+        "targetsArtifact",
+        "directTargetsArtifact",
+        "techniqueTargetsArtifact",
+    ):
+        assert (RS[name], RDF.type, OWL.ObjectProperty) in graph
+        assert str(graph.value(RS[name], RDFS.label)) == name
+
+    for name in (
+        "d3fendTactic",
+        "predicatePolarity",
+        "attackActionTags",
+        "attackBehavior",
+        "defenseEffectType",
+        "mitigationLevel",
+        "evidenceUncertainty",
+        "llmUncertainty",
+        "uncertaintyFactors",
+        "signatureOverridesSha256",
+    ):
+        assert (RS[name], RDF.type, OWL.DatatypeProperty) in graph
+        assert str(graph.value(RS[name], RDFS.label)) == name
 
 
 def test_builds_graph_from_current_pairing_csv(tmp_path):

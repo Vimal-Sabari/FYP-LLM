@@ -36,6 +36,8 @@ CLASS_NAMES = (
 
 OBJECT_PROPERTY_NAMES = (
     "targetsArtifact",
+    "directTargetsArtifact",
+    "techniqueTargetsArtifact",
     "protectsArtifact",
     "usesTechnique",
     "implementsDefense",
@@ -50,6 +52,43 @@ OBJECT_PROPERTY_NAMES = (
     "assessesTactic",
     "assessesOffensiveTechnique",
     "assessmentHasInitialSeverity",
+)
+
+DATATYPE_PROPERTY_NAMES = (
+    "name",
+    "severityValue",
+    "sourceRow",
+    "inferenceStatus",
+    "reasoning",
+    "remainingAttackCapability",
+    "signatureDescription",
+    "signatureSource",
+    "signatureEvidenceSha256",
+    "signatureJsonMetadata",
+    "signatureMetadataAmbiguous",
+    "sourceCsvSha256",
+    "cuckooMetadataSha256",
+    "signatureOverridesSha256",
+    "pipelineCacheVersion",
+    "promptVersion",
+    "llmModel",
+    "llmEndpoint",
+    "d3fendId",
+    "d3fendTactic",
+    "predicatePolarity",
+    "attackActionTags",
+    "attackBehavior",
+    "defenseEffectType",
+    "mitigationLevel",
+    "assessmentStatus",
+    "d3fendLookupStatus",
+    "assessmentSource",
+    "artifactResolutionTier",
+    "artifactSource",
+    "uncertainty",
+    "evidenceUncertainty",
+    "llmUncertainty",
+    "uncertaintyFactors",
 )
 
 
@@ -82,32 +121,7 @@ def create_schema() -> Graph:
         graph.add((property_uri, RDF.type, OWL.ObjectProperty))
         graph.add((property_uri, RDFS.label, Literal(name)))
 
-    for name in (
-        "name",
-        "severityValue",
-        "sourceRow",
-        "inferenceStatus",
-        "reasoning",
-        "remainingAttackCapability",
-        "signatureDescription",
-        "signatureSource",
-        "signatureEvidenceSha256",
-        "signatureJsonMetadata",
-        "signatureMetadataAmbiguous",
-        "sourceCsvSha256",
-        "cuckooMetadataSha256",
-        "pipelineCacheVersion",
-        "promptVersion",
-        "llmModel",
-        "llmEndpoint",
-        "d3fendId",
-        "assessmentStatus",
-        "d3fendLookupStatus",
-        "assessmentSource",
-        "artifactResolutionTier",
-        "artifactSource",
-        "uncertainty",
-    ):
+    for name in DATATYPE_PROPERTY_NAMES:
         property_uri = RS[name]
         graph.add((property_uri, RDF.type, OWL.DatatypeProperty))
         graph.add((property_uri, RDFS.label, Literal(name)))
