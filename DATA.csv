@@ -1,0 +1,145 @@
+Signature_Name,Tactics,Technique,Defenses,Initial_Severity
+console_output,Execution,Command and Scripting Interpreter: Windows Command Shell (T1059.003),Driver Load Integrity Checking,1
+console_output,Execution,Command and Scripting Interpreter: Windows Command Shell (T1059.003),Executable Allowlisting,1
+console_output,Execution,Command and Scripting Interpreter: Windows Command Shell (T1059.003),Executable Denylisting,1
+console_output,Execution,Command and Scripting Interpreter: Windows Command Shell (T1059.003),Process Segment Execution Prevention,1
+recon_fingerprint,Collection,Automated Collection(T1119),File Encryption,1
+recon_fingerprint,Collection,Automated Collection(T1119),Message Encryption,1
+recon_fingerprint,Collection,Automated Collection(T1119),Registry Access Control,1
+antivm_memory_available,Discovery,System Information Discovery(T1082),System Policy Restrictions,1
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Authentication Event Thresholding,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Authorization Event Thresholding,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Job Function Access Pattern Analysis,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Resource Access Pattern Analysis,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Session Duration Analysis,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),User Data Transfer Analysis,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),User Geolocation Logon Pattern Analysis,2
+dumped_buffer,Defense Evasion,Indicator Removal: File Deletion (T1070.004),Web Session Activity Analysis,2
+allocates_rwx,"Defense Evasion, Privilege Escalation",Abuse Elevation Control Mechanism: Bypass User Account Control (T1548.002),Strong Password Policy,2
+allocates_rwx,"Defense Evasion, Privilege Escalation",Abuse Elevation Control Mechanism: Bypass User Account Control (T1548.002),Domain Account Monitoring,2
+allocates_rwx,"Defense Evasion, Privilege Escalation",Abuse Elevation Control Mechanism: Bypass User Account Control (T1548.002),Local Account Monitoring,2
+allocates_rwx,"Defense Evasion, Privilege Escalation",Abuse Elevation Control Mechanism: Bypass User Account Control (T1548.002),Mandatory Access Control,2
+antisandbox_sleep,"Defense Evasion, Discovery",Virtualization/Sandbox Evasion: Time Based Evasion (T1497.003),Mandatory Access Control,2
+antivm_disk_size,"Defense Evasion, Discovery",Virtualization/Sandbox Evasion: Time Based Evasion (T1497.003),Mandatory Access Control,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Authentication Event Thresholding,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Authorization Event Thresholding,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Job Function Access Pattern Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Resource Access Pattern Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Session Duration Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),User Data Transfer Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),User Geolocation Logon Pattern Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Web Session Activity Analysis,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Driver Load Integrity Checking,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Executable Allowlisting,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Executable Denylisting,2
+creates_doc,Execution,User Execution: Malicious File(T1204.002),Process Segment Execution Prevention,2
+creates_exe,Execution,Shared Modules(T1129),Driver Load Integrity Checking,2
+creates_exe,Execution,Shared Modules(T1129),Executable Allowlisting,2
+creates_exe,Execution,Shared Modules(T1129),Executable Denylisting,2
+creates_exe,Execution,Shared Modules(T1129),Process Segment Execution Prevention,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Local File Permissions,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Mandatory Access Control,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),System Configuration Permissions,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Authentication Event Thresholding,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Authorization Event Thresholding,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Job Function Access Pattern Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Resource Access Pattern Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Session Duration Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),User Data Transfer Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),User Geolocation Logon Pattern Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Web Session Activity Analysis,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Driver Load Integrity Checking,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Executable Allowlisting,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Executable Denylisting,2
+creates_shortcut,"Persistence, Privilege Escalation",Boot or Logon Autostart Execution: Shortcut Modification(T1547.009) User Execution: Malicious Link(T1204.001),Process Segment Execution Prevention,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Authentication Event Thresholding,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Authorization Event Thresholding,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Job Function Access Pattern Analysis,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Resource Access Pattern Analysis,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Session Duration Analysis,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),User Data Transfer Analysis,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),User Geolocation Logon Pattern Analysis,2
+suspicious_process,"Defense Evasion, Privilege Escalation",Process Injection: Dynamic-link Library Injection(T1055.001),Web Session Activity Analysis,2
+exe_appdata,Execution,Shared Modules(T1129),Driver Load Integrity Checking,2
+exe_appdata,Execution,Shared Modules(T1129),Executable Allowlisting,2
+exe_appdata,Execution,Shared Modules(T1129),Executable Denylisting,2
+exe_appdata,Execution,Shared Modules(T1129),Process Segment Execution Prevention,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Authentication Event Thresholding,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Authorization Event Thresholding,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Job Function Access Pattern Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Resource Access Pattern Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Session Duration Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),User Data Transfer Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),User Geolocation Logon Pattern Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Web Session Activity Analysis,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Strong Password Policy,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Domain Account Monitoring,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Local Account Monitoring,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Driver Load Integrity Checking,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Executable Allowlisting,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Executable Denylisting,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Process Segment Execution Prevention,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Local File Permissions,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),Mandatory Access Control,2
+has_wmi,Execution,Windows Management Instrumentation (T1047),System Configuration Permissions,2
+stealth_window,Defense Evasion,Hide Artifacts: Hidden Window(T1564.003),Driver Load Integrity Checking,2
+stealth_window,Defense Evasion,Hide Artifacts: Hidden Window(T1564.003),Executable Allowlisting,2
+stealth_window,Defense Evasion,Hide Artifacts: Hidden Window(T1564.003),Executable Denylisting,2
+stealth_window,Defense Evasion,Hide Artifacts: Hidden Window(T1564.003),Process Segment Execution Prevention,2
+moves_self,"Persistence, Privilege Escalation, Defense Evasion",Hijack Execution Flow: Path Interception by PATH Environment Variable (T1574.007),Driver Load Integrity Checking,2
+moves_self,"Persistence, Privilege Escalation, Defense Evasion",Hijack Execution Flow: Path Interception by PATH Environment Variable (T1574.007),Executable Allowlisting,2
+moves_self,"Persistence, Privilege Escalation, Defense Evasion",Hijack Execution Flow: Path Interception by PATH Environment Variable (T1574.007),Executable Denylisting,2
+moves_self,"Persistence, Privilege Escalation, Defense Evasion",Hijack Execution Flow: Path Interception by PATH Environment Variable (T1574.007),Process Segment Execution Prevention,2
+moves_self,"Persistence, Privilege Escalation, Defense Evasion",Hijack Execution Flow: Path Interception by PATH Environment Variable (T1574.007),Local File Permissions,2
+privilege_luid_check,"Privilege Escalation, Defense Evasion",Abuse Elevation Control Mechanism: Bypass User Account Control ( T1548.002),Strong Password Policy,2
+privilege_luid_check,"Privilege Escalation, Defense Evasion",Abuse Elevation Control Mechanism: Bypass User Account Control ( T1548.002),Domain Account Monitoring,2
+privilege_luid_check,"Privilege Escalation, Defense Evasion",Abuse Elevation Control Mechanism: Bypass User Account Control ( T1548.002),Local Account Monitoring,2
+privilege_luid_check,"Privilege Escalation, Defense Evasion",Abuse Elevation Control Mechanism: Bypass User Account Control ( T1548.002),Mandatory Access Control,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Platform Hardening,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Strong Password Policy,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Domain Account Monitoring,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Local Account Monitoring,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Local File Permissions,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Mandatory Access Control,2
+uses_windows_utilities,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),System Configuration Permissions,2
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Authentication Event Thresholding,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Authorization Event Thresholding,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Job Function Access Pattern Analysis,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Resource Access Pattern Analysis,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Session Duration Analysis,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),User Data Transfer Analysis,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),User Geolocation Logon Pattern Analysis,3
+bypass_firewall,"Defense Evasion, Privilege Escalation",Process Injection: Portable Executable Injection(T1055.002),Web Session Activity Analysis,3
+disables_proxy,"Credential Access, Discovery",Network Sniffing(T1040),Local Account Monitoring,3
+disables_proxy,"Credential Access, Discovery",Network Sniffing(T1040),Local File Permissions,3
+disables_proxy,"Credential Access, Discovery",Network Sniffing(T1040),Mandatory Access Control,3
+disables_proxy,"Credential Access, Discovery",Network Sniffing(T1040),System Configuration Permissions,3
+antisandbox_cuckoo_files,Discovery,File and Directory Discovery (T1083) Process Discovery(T1057),Mandatory Access Control,3
+infostealer_keylogger,"Collection, Credential Access",Input Capture: Keylogging ( T1056.001),Mandatory Access Control,3
+ransomware_message,Impact,Defacement: Internal Defacement (T1491.001),Data Backup,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Authentication Event Thresholding,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Authorization Event Thresholding,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Job Function Access Pattern Analysis,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Resource Access Pattern Analysis,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Session Duration Analysis,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),User Data Transfer Analysis,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),User Geolocation Logon Pattern Analysis,3
+ransomware_file_moves,Impact,Data Encrypted for Impact (T1486),Web Session Activity Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Authentication Event Thresholding,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Authorization Event Thresholding,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Job Function Access Pattern Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Resource Access Pattern Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Session Duration Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),User Data Transfer Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),User Geolocation Logon Pattern Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Web Session Activity Analysis,3
+ransomware_appends_extensions,"Execution, Persistence, Privilege Escalation",Scheduled Task/Job: Scheduled Task(T1053.005) Scheduled Task/Job: At(T1053.002),Data Backup,3
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Authentication Event Thresholding,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Authorization Event Thresholding,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Job Function Access Pattern Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Resource Access Pattern Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Session Duration Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),User Data Transfer Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),User Geolocation Logon Pattern Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Web Session Activity Analysis,4
+ransomware_dropped_files,Impact,Data Encrypted for Impact (T1486),Data Backup,4

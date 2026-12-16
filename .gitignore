@@ -1,0 +1,19 @@
+# Virtual environments
+.venv/
+.venv-1/
+venv/
+env/
+
+# Python caches & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Temporary checkpoint files & downloaded ontology cache
+*.ttl.tmp
+output/cache/
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
