@@ -404,3 +404,66 @@ def test_persists_tier1_and_tier2_artifacts_and_action_tags_separately(tmp_path)
     assert _labels("sig_t3", RS.directTargetsArtifact) == ["Executable File"]
     assert _labels("sig_t3", RS.targetsArtifact) == ["Executable File"]
     assert json.loads(str(g.value(RS["signature/sig_t3"], RS.attackActionTags))) == []
+
+
+def test_context_splits_direct_vs_technique_shared_and_prunes_unconnected_paths(tmp_path):
+    from residual_severity.ontology import (
+        add_attack_artifacts,
+        add_signature_metadata,
+        build_assessment_context,
+        build_initial_graph,
+        ingest_d3fend,
+        infer_tier2_action_tags,
+    )
+
+    assert infer_tier2_action_tags({"monitored_apis": ["ReadFile"]}) == ["FILE_READ"]
+    assert infer_tier2_action_tags({"monitored_apis": ["WriteFile"]}) == ["FILE_WRITE"]
+    assert infer_tier2_action_tags({"monitored_apis": ["DeleteFileW"]}) == ["FILE_DELETE"]
+    assert infer_tier2_action_tags(
+        {"name": "alloc_rwx", "monitored_apis": ["VirtualAlloc"]}
+    ) == ["MEM_ALLOC_PROTECT", "MEM_RWX"]
+
+    csv_path = tmp_path / "pairings.csv"
+    csv_path.write_text(
+        "Signature_Name,Tactics,Technique,Defenses,Initial_Severity\n"
+        "sig_split,Execution,Sub Exec (T9001.001),Executable Allowlisting,2\n",
+        encoding="utf-8",
+    )
+    d3_graph = _build_3tier_test_d3fend()
+    d3_graph.add((D3FEND.Directory, RDF.type, OWL.Class))
+    d3_graph.add((D3FEND.Directory, RDFS.label, Literal("Directory")))
+    d3_graph.add((D3FEND.Directory, RDFS.subClassOf, D3FEND.File))
+    d3_graph.add((D3FEND.ExecutableAllowlisting, D3FEND.blocks, D3FEND.Directory))
+
+    graph = build_initial_graph(csv_path)
+    ingest_d3fend(graph, d3_graph)
+    add_signature_metadata(
+        graph,
+        "sig_split",
+        "Reads files and uses T9001.001",
+        "sig_split.py",
+        "sha_split",
+        json_metadata={"name": "sig_split", "metadata_quality": "verified_from_source"},
+    )
+    add_attack_artifacts(
+        graph,
+        "sig_split",
+        ["Custom Binary Payload", "Directory", "DNS Lookup"],
+        tier_label="TIER1_D3FEND_PLUS_TIER2_RULES",
+        artifact_source="MITRE_D3FEND_AND_WIN32_RULES",
+        tier1_artifacts=["Custom Binary Payload", "DNS Lookup"],
+        tier2_artifacts=["Directory"],
+        action_tags=["FILE_READ"],
+    )
+
+    ctx = build_assessment_context(graph, RS["assessment/2"])
+    assert ctx["direct_shared_artifacts"] == ["Directory"]
+    assert ctx["technique_shared_artifacts"] == ["Custom Binary Payload"]
+    assert ctx["shared_artifacts"] == ["Custom Binary Payload", "Directory"]
+    # Unconnected DNS Lookup and raw targetsArtifact/protectsArtifact triples are pruned from ontology_paths
+    predicates = {p["predicate"] for p in ctx["ontology_paths"]}
+    assert "targetsArtifact" not in predicates
+    assert "protectsArtifact" not in predicates
+    objects = {p["object"] for p in ctx["ontology_paths"]}
+    assert "DNS Lookup" not in objects
+    assert {"subject": "Custom Binary Payload", "predicate": "subClassOf", "object": "Executable File"} in ctx["ontology_paths"]

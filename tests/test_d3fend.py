@@ -250,3 +250,29 @@ def test_ingest_d3fend_extracts_restrictions_parent_relations_and_polarity(tmp_p
         ("hardens", "RESTRICTIVE", "Credential"),
     }
     assert str(graph.value(local_def, RS.d3fendTactic)) == "Harden"
+
+
+def test_cached_d3fend_tactics_and_data_csv_coverage():
+    from pathlib import Path
+    from residual_severity.ontology import _extract_d3fend_tactic
+
+    project_root = Path(__file__).resolve().parent.parent
+    cached_owl = project_root / "output" / "cache" / "8d397dad3701-d3fend.owl"
+    if not cached_owl.is_file():
+        pytest.skip("Cached D3FEND 1.6.0 OWL file not present")
+
+    d3_graph = Graph().parse(cached_owl.resolve().as_uri(), format="xml")
+    assert _extract_d3fend_tactic(d3_graph, D3FEND.ExecutableAllowlisting) == "Isolate"
+    assert _extract_d3fend_tactic(d3_graph, D3FEND.DomainAccountMonitoring) == "Detect"
+    assert _extract_d3fend_tactic(d3_graph, D3FEND.LocalFilePermissions) == "Isolate"
+    assert _extract_d3fend_tactic(d3_graph, D3FEND.FileEncryption) == "Harden"
+    assert _extract_d3fend_tactic(d3_graph, D3FEND.SystemConfigurationPermissions) == "Harden"
+
+    data_csv = project_root / "DATA.csv"
+    graph = build_initial_graph(data_csv)
+    report = ingest_d3fend(graph, d3_graph)
+    assert len(report["mapped"]) == 20
+    for defense in graph.subjects(RDF.type, RS.DefensiveTechnique):
+        if str(graph.value(defense, RS.d3fendLookupStatus)) == "FOUND":
+            tactic = str(graph.value(defense, RS.d3fendTactic) or "")
+            assert tactic and tactic != "UNKNOWN"

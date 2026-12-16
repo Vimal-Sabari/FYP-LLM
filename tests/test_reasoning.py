@@ -281,6 +281,9 @@ def test_bounded_reasoning_schema_causal_order_and_constraints():
         "uncertain",
     ]
     assert props["mitigation_level"]["enum"] == ["none", "partial", "substantial", "complete"]
+    prop_keys = list(props.keys())
+    assert prop_keys.index("coverage_reasoning") < prop_keys.index("residual_severity")
+    assert prop_keys.index("uncertainty_factors") < prop_keys.index("uncertainty")
 
 
 def _valid_result(**overrides):
