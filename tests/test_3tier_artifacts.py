@@ -312,3 +312,93 @@ def test_validate_tier2_labels_warns_and_matches_cached_d3fend(caplog):
         cached_mismatches = _validate_tier2_labels(artifact_names)
     assert cached_mismatches == []
     assert caplog.records == []
+
+
+def test_persists_tier1_and_tier2_artifacts_and_action_tags_separately(tmp_path):
+    csv_path = tmp_path / "split.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["Signature_Name", "Tactics", "Technique", "Defenses", "Initial_Severity"])
+        # Tier 1 + Tier 2 combined
+        w.writerow(["sig_both", "Execution", "Sub Exec (T9001.001)", "Local File Permissions", "2"])
+        # Tier 2 only
+        w.writerow(["sig_t2", "Execution", "Shared Modules (T1129)", "Executable Allowlisting", "2"])
+        # Tier 3 fallback
+        w.writerow(["sig_t3", "Impact", "Novel Technique (T9999)", "Local File Permissions", "2"])
+
+    meta_path = tmp_path / "cuckoo.json"
+    meta_path.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "sig_both",
+                    "description": "Writes file and uses T9001.001",
+                    "severity": 2,
+                    "monitored_apis": ["CreateFileW"],
+                },
+                {
+                    "name": "sig_t2",
+                    "description": "Drops payload.exe",
+                    "severity": 2,
+                    "trigger_type": "file_indicator",
+                    "indicators": [".exe"],
+                },
+                {
+                    "name": "sig_t3",
+                    "description": "Novel behavior",
+                    "severity": 2,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    class StubClient:
+        model = "mist-8b"
+        base_url = "http://localhost:11434"
+
+        def complete_json(self, system_prompt, payload, response_schema):
+            if "Infer attack-side" in system_prompt:
+                return {"attack_artifacts": ["Executable File"]}
+            return {
+                "attack_artifacts": payload["attack_artifacts"],
+                "defense_artifacts": payload["defense_artifacts"],
+                "shared_artifacts": payload["shared_artifacts"],
+                "remaining_attack_capability": "Partial mitigation.",
+                "residual_severity": 1,
+                "reasoning": "Evaluated.",
+                "uncertainty": False,
+            }
+
+    out_ttl = tmp_path / "split.ttl"
+    run_pipeline(
+        csv_path=csv_path,
+        cuckoo_metadata_path=meta_path,
+        output_path=out_ttl,
+        client=StubClient(),
+        d3fend_source=_build_3tier_test_d3fend(),
+    )
+
+    g = Graph().parse(str(out_ttl), format="turtle")
+
+    def _labels(sig_name, pred):
+        sig = RS[f"signature/{sig_name}"]
+        return sorted(str(g.value(obj, RDFS.label)) for obj in g.objects(sig, pred))
+
+    # Tier 1 + Tier 2 combined: separate predicates, union in targetsArtifact, tags stored
+    assert _labels("sig_both", RS.techniqueTargetsArtifact) == ["Custom Binary Payload"]
+    assert _labels("sig_both", RS.directTargetsArtifact) == ["File"]
+    assert _labels("sig_both", RS.targetsArtifact) == ["Custom Binary Payload", "File"]
+    assert json.loads(str(g.value(RS["signature/sig_both"], RS.attackActionTags))) == ["FILE_WRITE"]
+
+    # Tier 2 only
+    assert _labels("sig_t2", RS.techniqueTargetsArtifact) == []
+    assert _labels("sig_t2", RS.directTargetsArtifact) == ["Executable File", "File"]
+    assert _labels("sig_t2", RS.targetsArtifact) == ["Executable File", "File"]
+    assert json.loads(str(g.value(RS["signature/sig_t2"], RS.attackActionTags))) == ["EXEC_DROP", "FILE_WRITE"]
+
+    # Tier 3 fallback stored on directTargetsArtifact + targetsArtifact
+    assert _labels("sig_t3", RS.techniqueTargetsArtifact) == []
+    assert _labels("sig_t3", RS.directTargetsArtifact) == ["Executable File"]
+    assert _labels("sig_t3", RS.targetsArtifact) == ["Executable File"]
+    assert json.loads(str(g.value(RS["signature/sig_t3"], RS.attackActionTags))) == []

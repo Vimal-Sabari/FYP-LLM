@@ -141,31 +141,26 @@ def run_pipeline(
             tier_counts["cached"] += 1
             continue
 
-        det_artifacts, tier_label = resolve_deterministic_attack_artifacts(
+        resolution = resolve_deterministic_attack_artifacts(
             graph,
             signature_name,
             signature_metadata=prompt_dict,
             attack_artifact_index=d3fend_report.get("attack_artifact_index"),
         )
-        if det_artifacts:
+        if resolution.all_artifacts:
             add_attack_artifacts(
                 graph,
                 signature_name,
-                det_artifacts,
-                tier_label=tier_label,
-                artifact_source=(
-                    "MITRE_D3FEND_ATTACK_ONTOLOGY"
-                    if tier_label == "TIER1_D3FEND_ATTACK_ONTOLOGY"
-                    else (
-                        "MITRE_D3FEND_AND_WIN32_RULES"
-                        if tier_label == "TIER1_D3FEND_PLUS_TIER2_RULES"
-                        else "WIN32_API_TRIGGER_RULES"
-                    )
-                ),
+                resolution.all_artifacts,
+                tier_label=resolution.resolution_tier,
+                artifact_source=resolution.artifact_source,
+                tier1_artifacts=resolution.tier1_artifacts,
+                tier2_artifacts=resolution.tier2_artifacts,
+                action_tags=resolution.action_tags,
             )
-            if tier_label == "TIER1_D3FEND_ATTACK_ONTOLOGY":
+            if resolution.resolution_tier == "TIER1_D3FEND_ATTACK_ONTOLOGY":
                 tier_counts["tier1_d3fend"] += 1
-            elif tier_label == "TIER1_D3FEND_PLUS_TIER2_RULES":
+            elif resolution.resolution_tier == "TIER1_D3FEND_PLUS_TIER2_RULES":
                 tier_counts["tier1_and_tier2"] += 1
             else:
                 tier_counts["tier2_rules"] += 1
@@ -181,10 +176,14 @@ def run_pipeline(
                     tier3_artifacts,
                     tier_label="TIER3_LLM_FALLBACK",
                     artifact_source="MIST_8B_PRUNED_VOCAB",
+                    tier1_artifacts=[],
+                    tier2_artifacts=tier3_artifacts,
+                    action_tags=resolution.action_tags,
                 )
             else:
                 graph.set((signature_uri, RS.inferenceStatus, Literal("TIER3_EMPTY")))
                 graph.set((signature_uri, RS.artifactResolutionTier, Literal("TIER3_EMPTY")))
+                graph.set((signature_uri, RS.attackActionTags, Literal(json.dumps(resolution.action_tags))))
             tier_counts["tier3_llm"] += 1
     save_graph(graph, output_path)
 

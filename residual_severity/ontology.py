@@ -2,6 +2,7 @@
 
 from collections import deque
 import csv
+from dataclasses import dataclass
 import hashlib
 import json
 import logging
@@ -242,6 +243,10 @@ def add_attack_artifacts(
     artifacts: list[str],
     tier_label: str = "attack-artifacts-complete",
     artifact_source: str = "D3FEND_ONTOLOGY",
+    *,
+    tier1_artifacts: list[str] | None = None,
+    tier2_artifacts: list[str] | None = None,
+    action_tags: list[str] | None = None,
 ) -> None:
     """Add resolved attack-side artifacts as explicit, traceable graph assertions."""
     signature = _entity("signature", signature_name)
@@ -254,7 +259,7 @@ def add_attack_artifacts(
         if lbl:
             d3_label_index.setdefault(lbl.casefold(), cls_uri)
 
-    for artifact_name in artifacts:
+    def _ensure_artifact_node(artifact_name: str) -> URIRef:
         normalized_name = artifact_name.strip()
         if not normalized_name:
             raise ValueError("Artifact names must not be empty")
@@ -264,10 +269,32 @@ def add_attack_artifacts(
         d3_uri = d3_label_index.get(normalized_name.casefold())
         if d3_uri is not None:
             graph.add((artifact, OWL.sameAs, d3_uri))
-        graph.add((signature, RS.targetsArtifact, artifact))
+        return artifact
+
+    if tier1_artifacts is not None or tier2_artifacts is not None:
+        for artifact_name in tier1_artifacts or ():
+            artifact = _ensure_artifact_node(artifact_name)
+            graph.add((signature, RS.techniqueTargetsArtifact, artifact))
+            graph.add((signature, RS.targetsArtifact, artifact))
+        for artifact_name in tier2_artifacts or ():
+            artifact = _ensure_artifact_node(artifact_name)
+            graph.add((signature, RS.directTargetsArtifact, artifact))
+            graph.add((signature, RS.targetsArtifact, artifact))
+        for artifact_name in artifacts:
+            artifact = _ensure_artifact_node(artifact_name)
+            graph.add((signature, RS.targetsArtifact, artifact))
+    else:
+        for artifact_name in artifacts:
+            artifact = _ensure_artifact_node(artifact_name)
+            graph.add((signature, RS.targetsArtifact, artifact))
+            if tier_label == "TIER3_LLM_FALLBACK":
+                graph.add((signature, RS.directTargetsArtifact, artifact))
+
     graph.set((signature, RS.inferenceStatus, Literal(tier_label)))
     graph.set((signature, RS.artifactResolutionTier, Literal(tier_label)))
     graph.set((signature, RS.artifactSource, Literal(artifact_source)))
+    if action_tags is not None:
+        graph.set((signature, RS.attackActionTags, Literal(json.dumps(action_tags))))
 
 
 def add_signature_metadata(
@@ -1097,13 +1124,25 @@ def infer_tier2_api_trigger_artifacts(signature_metadata: dict[str, Any] | None)
     return sorted(artifacts, key=str.casefold)
 
 
+@dataclass(frozen=True)
+class DeterministicArtifactResolution:
+    """Structured Tier 1 (D3FEND ATT&CK) + Tier 2 (Win32 API/trigger) artifact resolution."""
+
+    tier1_artifacts: list[str]
+    tier2_artifacts: list[str]
+    all_artifacts: list[str]
+    action_tags: list[str]
+    resolution_tier: str
+    artifact_source: str
+
+
 def resolve_deterministic_attack_artifacts(
     graph: Graph,
     signature_name: str,
     signature_metadata: dict[str, Any] | None = None,
     attack_artifact_index: dict[str, list[str]] | None = None,
-) -> tuple[list[str], str]:
-    """Resolve Tier 1 (D3FEND ATT&CK OWL) + Tier 2 (Win32 API / trigger_type) artifacts."""
+) -> DeterministicArtifactResolution:
+    """Resolve Tier 1 (D3FEND ATT&CK OWL) + Tier 2 (Win32 API / trigger_type) artifacts and action tags."""
     signature = _entity("signature", signature_name)
     technique_ids: set[str] = set()
     for tech in graph.objects(signature, RS.usesTechnique):
@@ -1122,19 +1161,36 @@ def resolve_deterministic_attack_artifacts(
         }
         attack_artifact_index = _build_d3fend_attack_index(graph, artifact_names)
 
-    tier1: set[str] = set()
+    tier1_set: set[str] = set()
     for tid in technique_ids:
-        tier1.update(attack_artifact_index.get(tid, ()))
+        tier1_set.update(attack_artifact_index.get(tid, ()))
 
-    tier2 = set(infer_tier2_api_trigger_artifacts(signature_metadata))
-    combined = sorted(tier1 | tier2, key=str.casefold)
-    if tier1 and tier2:
-        return combined, "TIER1_D3FEND_PLUS_TIER2_RULES"
-    if tier1:
-        return combined, "TIER1_D3FEND_ATTACK_ONTOLOGY"
-    if tier2:
-        return combined, "TIER2_WIN32_API_TRIGGER_RULES"
-    return [], "NONE"
+    tier1_artifacts = sorted(tier1_set, key=str.casefold)
+    tier2_artifacts = infer_tier2_api_trigger_artifacts(signature_metadata)
+    all_artifacts = sorted(set(tier1_artifacts) | set(tier2_artifacts), key=str.casefold)
+    action_tags = infer_tier2_action_tags(signature_metadata)
+
+    if tier1_artifacts and tier2_artifacts:
+        resolution_tier = "TIER1_D3FEND_PLUS_TIER2_RULES"
+        artifact_source = "MITRE_D3FEND_AND_WIN32_RULES"
+    elif tier1_artifacts:
+        resolution_tier = "TIER1_D3FEND_ATTACK_ONTOLOGY"
+        artifact_source = "MITRE_D3FEND_ATTACK_ONTOLOGY"
+    elif tier2_artifacts:
+        resolution_tier = "TIER2_WIN32_API_TRIGGER_RULES"
+        artifact_source = "WIN32_API_TRIGGER_RULES"
+    else:
+        resolution_tier = "NONE"
+        artifact_source = "NONE"
+
+    return DeterministicArtifactResolution(
+        tier1_artifacts=tier1_artifacts,
+        tier2_artifacts=tier2_artifacts,
+        all_artifacts=all_artifacts,
+        action_tags=action_tags,
+        resolution_tier=resolution_tier,
+        artifact_source=artifact_source,
+    )
 
 
 def _build_artifact_closure_map(graph: Graph, artifact_labels: set[str]) -> dict[str, set[str]]:
