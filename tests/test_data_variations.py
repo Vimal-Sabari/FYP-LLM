@@ -42,18 +42,17 @@ class MockMistClient:
             allowed = payload.get("allowed_artifacts", [])
             return {"attack_artifacts": [allowed[0]] if allowed else ["System Call"]}
 
-        attack = payload.get("attack_artifacts", [])
-        defense = payload.get("defense_artifacts", [])
-        shared = payload.get("shared_artifacts", [])
         initial_sev = payload.get("initial_severity", 1)
         res_sev = max(0, initial_sev - 1)
         return {
-            "attack_artifacts": attack,
-            "defense_artifacts": defense,
-            "shared_artifacts": shared,
+            "attack_behavior": "Malicious behavioral execution.",
+            "defense_effect_type": "preventive" if res_sev == 0 else "restrictive",
+            "coverage_reasoning": f"Initial severity {initial_sev} mitigated to {res_sev} based on defense.",
             "remaining_attack_capability": "Evaluated with ontology context.",
+            "mitigation_level": "complete" if res_sev == 0 else "partial",
             "residual_severity": res_sev,
-            "reasoning": f"Initial severity {initial_sev} mitigated to {res_sev} based on defense.",
+            "uncertainty_factors": [],
+            "uncertainty": False,
         }
 
 

@@ -56,12 +56,14 @@ def test_pipeline_builds_and_resumes_without_repeating_llm_calls(tmp_path):
                 return {"attack_artifacts": ["Process Memory"]}
             assert payload["initial_severity"] == 2
             return {
-                "attack_artifacts": ["Process Memory"],
-                "defense_artifacts": ["Process Memory"],
-                "shared_artifacts": ["Process Memory"],
+                "attack_behavior": "Uses memory allocation system calls.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Overlap exists on Process Memory; preventive control reduces risk.",
                 "remaining_attack_capability": "Partial mitigation only.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "Overlap exists on Process Memory; preventive control reduces risk.",
+                "uncertainty_factors": [],
+                "uncertainty": False,
             }
 
     client = FakeClient()
@@ -149,12 +151,13 @@ def test_pipeline_signature_overrides_sha256_and_resume_guard(tmp_path):
     class FakeClient:
         def complete_json(self, system_prompt, payload, response_schema):
             return {
-                "attack_artifacts": payload["attack_artifacts"],
-                "defense_artifacts": payload["defense_artifacts"],
-                "shared_artifacts": payload["shared_artifacts"],
+                "attack_behavior": "Dumps memory buffer to disk.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Evaluated with curated override.",
                 "remaining_attack_capability": "Partial mitigation.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "Evaluated with curated override.",
+                "uncertainty_factors": ["Loaded from --signature-overrides."],
                 "uncertainty": True,
             }
 

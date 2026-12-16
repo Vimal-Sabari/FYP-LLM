@@ -40,12 +40,14 @@ def test_builds_ontology_context_and_persists_valid_rs(tmp_path):
             assert response_schema["properties"]["residual_severity"]["type"] == "integer"
             assert response_schema["properties"]["residual_severity"]["enum"] == [0, 1, 2]
             return {
-                "attack_artifacts": ["System Call"],
-                "defense_artifacts": ["System Call"],
-                "shared_artifacts": ["System Call"],
+                "attack_behavior": "Signature monitors system call usage.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "The graph shows overlap but does not establish deployment.",
                 "remaining_attack_capability": "Some capability remains.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "The graph shows overlap but does not establish deployment.",
+                "uncertainty_factors": [],
+                "uncertainty": False,
             }
 
     result = estimate_residual_severity(graph, assessment, FakeClient())
@@ -63,16 +65,18 @@ def test_rejects_invalid_residual_severity(tmp_path, value):
     graph, assessment = _assessment_graph(tmp_path)
     context = build_assessment_context(graph, assessment)
     result = {
-        "attack_artifacts": ["System Call"],
-        "defense_artifacts": ["System Call"],
-        "shared_artifacts": ["System Call"],
+        "attack_behavior": "Signature monitors system calls.",
+        "defense_effect_type": "restrictive",
+        "coverage_reasoning": "Evidence is insufficient.",
         "remaining_attack_capability": "Unknown.",
+        "mitigation_level": "partial",
         "residual_severity": value,
-        "reasoning": "Evidence is insufficient.",
+        "uncertainty_factors": [],
+        "uncertainty": False,
     }
 
     with pytest.raises(ValueError, match="residual_severity"):
-        validate_reasoning_result(result, context)
+        validate_reasoning_result(result, int(context["initial_severity"]), context)
 
 
 def test_retries_once_on_out_of_range_residual_severity(tmp_path):
@@ -86,21 +90,25 @@ def test_retries_once_on_out_of_range_residual_severity(tmp_path):
             self.calls += 1
             if self.calls == 1:
                 return {
-                    "attack_artifacts": ["System Call"],
-                    "defense_artifacts": ["System Call"],
-                    "shared_artifacts": ["System Call"],
+                    "attack_behavior": "Signature monitors system calls.",
+                    "defense_effect_type": "restrictive",
+                    "coverage_reasoning": "Out of range first attempt.",
                     "remaining_attack_capability": "Some capability remains.",
+                    "mitigation_level": "partial",
                     "residual_severity": 99,
-                    "reasoning": "Out of range first attempt.",
+                    "uncertainty_factors": [],
+                    "uncertainty": False,
                 }
             assert "validation_feedback" in payload
             return {
-                "attack_artifacts": ["System Call"],
-                "defense_artifacts": ["System Call"],
-                "shared_artifacts": ["System Call"],
+                "attack_behavior": "Signature monitors system calls.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Corrected within [0, 2].",
                 "remaining_attack_capability": "Some capability remains.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "Corrected within [0, 2].",
+                "uncertainty_factors": [],
+                "uncertainty": False,
             }
 
     client = RetryingClient()
@@ -273,3 +281,116 @@ def test_bounded_reasoning_schema_causal_order_and_constraints():
         "uncertain",
     ]
     assert props["mitigation_level"]["enum"] == ["none", "partial", "substantial", "complete"]
+
+
+def _valid_result(**overrides):
+    base = {
+        "attack_behavior": "Signature detects malicious write.",
+        "defense_effect_type": "preventive",
+        "coverage_reasoning": "Defense blocks execution of dropped binaries.",
+        "remaining_attack_capability": "Core capability eliminated.",
+        "mitigation_level": "complete",
+        "residual_severity": 0,
+        "uncertainty_factors": [],
+        "uncertainty": False,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_validate_reasoning_result_structural_checks():
+    # Missing key
+    missing = _valid_result()
+    del missing["coverage_reasoning"]
+    with pytest.raises(ValueError, match="missing required fields"):
+        validate_reasoning_result(missing, 2)
+
+    # Extra key
+    extra = _valid_result(extra_field="unexpected")
+    with pytest.raises(ValueError, match="unexpected extra fields"):
+        validate_reasoning_result(extra, 2)
+
+    # Empty string
+    with pytest.raises(ValueError, match="attack_behavior must be a non-empty string"):
+        validate_reasoning_result(_valid_result(attack_behavior="   "), 2)
+
+    # Invalid enum values
+    with pytest.raises(ValueError, match="defense_effect_type"):
+        validate_reasoning_result(_valid_result(defense_effect_type="magic"), 2)
+    with pytest.raises(ValueError, match="mitigation_level"):
+        validate_reasoning_result(_valid_result(mitigation_level="total"), 2)
+
+    # Invalid uncertainty_factors and uncertainty
+    with pytest.raises(ValueError, match="uncertainty_factors"):
+        validate_reasoning_result(_valid_result(uncertainty_factors=[""]), 2)
+    with pytest.raises(ValueError, match="uncertainty must be a boolean"):
+        validate_reasoning_result(_valid_result(uncertainty="false"), 2)
+
+
+def test_validate_reasoning_result_semantic_invariants():
+    # Rule A: unrelated / detective cannot reduce severity
+    for eff in ("detective", "unrelated"):
+        with pytest.raises(ValueError, match="detective' or 'unrelated"):
+            validate_reasoning_result(
+                _valid_result(defense_effect_type=eff, mitigation_level="partial", residual_severity=1),
+                initial_severity=2,
+            )
+
+    # Rule B: Ontology-grounded pure-Detect guard blocks rs=0 even if LLM claims preventive
+    detect_ctx = {"defense_d3fend_tactic": "Detect", "defense_predicate_polarities": ["DETECTIVE"]}
+    with pytest.raises(ValueError, match="purely observational D3FEND Detect"):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="preventive", mitigation_level="complete", residual_severity=0),
+            initial_severity=2,
+            context=detect_ctx,
+        )
+
+    # Rule C: mitigation_level vs residual_severity alignment
+    with pytest.raises(ValueError, match="mitigation_level is 'none'"):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="restrictive", mitigation_level="none", residual_severity=1),
+            initial_severity=2,
+        )
+    with pytest.raises(ValueError, match="residual_severity=0 requires mitigation_level='complete'"):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="preventive", mitigation_level="substantial", residual_severity=0),
+            initial_severity=2,
+        )
+    with pytest.raises(ValueError, match="mitigation_level='complete' conflicts with residual_severity > 1"):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="preventive", mitigation_level="complete", residual_severity=2),
+            initial_severity=3,
+        )
+
+    # Rule D: restrictive + partial cannot set rs=0 when initial_severity > 0 (Rule C already catches != complete,
+    # also confirm restrictive partial is blocked at rs=0)
+    with pytest.raises(ValueError):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="restrictive", mitigation_level="partial", residual_severity=0),
+            initial_severity=2,
+        )
+
+    # Rule E: recovery can reduce by at most 1 level
+    with pytest.raises(ValueError, match="recovery' defense"):
+        validate_reasoning_result(
+            _valid_result(defense_effect_type="recovery", mitigation_level="complete", residual_severity=0),
+            initial_severity=2,
+        )
+    # Valid recovery reduction by 1
+    ok_rec = validate_reasoning_result(
+        _valid_result(defense_effect_type="recovery", mitigation_level="partial", residual_severity=2),
+        initial_severity=3,
+    )
+    assert ok_rec["residual_severity"] == 2
+
+    # Rule F: uncertainty self-consistency
+    with pytest.raises(ValueError, match="uncertainty must be true if and only if"):
+        validate_reasoning_result(
+            _valid_result(uncertainty_factors=["Missing API metadata"], uncertainty=False),
+            initial_severity=2,
+        )
+    with pytest.raises(ValueError, match="uncertainty must be true if and only if"):
+        validate_reasoning_result(
+            _valid_result(uncertainty_factors=[], uncertainty=True),
+            initial_severity=2,
+        )

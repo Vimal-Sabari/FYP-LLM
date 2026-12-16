@@ -89,13 +89,16 @@ def test_multiple_defenses_for_one_signature_and_not_found_in_d3fend(tmp_path):
                 assert payload["trigger_type"] == "on_call"
                 return {"attack_artifacts": ["Process"]}
             self.reasoning_payloads.append(payload)
+            is_allowlist = payload["defense_name"] == "Executable Allowlisting"
             return {
-                "attack_artifacts": payload["attack_artifacts"],
-                "defense_artifacts": payload["defense_artifacts"],
-                "shared_artifacts": payload["shared_artifacts"],
-                "remaining_attack_capability": "Partial mitigation only.",
-                "residual_severity": 0 if payload["defense_name"] == "Executable Allowlisting" else 1,
-                "reasoning": f"Evaluated {payload['defense_name']} on native Cuckoo scale.",
+                "attack_behavior": "Writes console output via WriteConsoleW.",
+                "defense_effect_type": "preventive" if is_allowlist else "unrelated",
+                "coverage_reasoning": f"Evaluated {payload['defense_name']} on native Cuckoo scale.",
+                "remaining_attack_capability": "None." if is_allowlist else "Partial mitigation only.",
+                "mitigation_level": "complete" if is_allowlist else "none",
+                "residual_severity": 0 if is_allowlist else 1,
+                "uncertainty_factors": [],
+                "uncertainty": False,
             }
 
     client = FakeMistClient()

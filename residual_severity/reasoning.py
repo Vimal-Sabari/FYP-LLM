@@ -1,5 +1,6 @@
 """Ontology-guided residual severity estimation and output validation."""
 
+import json
 from typing import Any
 
 from rdflib import Graph, Literal, RDF, URIRef, XSD
@@ -69,76 +70,139 @@ Output:
 
 Return valid JSON only matching the required schema, with no Markdown fences or extra text."""
 
-_RESULT_FIELDS = {
-    "attack_artifacts",
-    "defense_artifacts",
-    "shared_artifacts",
+_REQUIRED_RESULT_FIELDS = (
+    "attack_behavior",
+    "defense_effect_type",
+    "coverage_reasoning",
     "remaining_attack_capability",
+    "mitigation_level",
     "residual_severity",
-    "reasoning",
+    "uncertainty_factors",
     "uncertainty",
-}
-
-_REASONING_RESPONSE_SCHEMA = {
-    "type": "OBJECT",
-    "properties": {
-        "attack_artifacts": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "defense_artifacts": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "shared_artifacts": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "remaining_attack_capability": {"type": "STRING"},
-        "residual_severity": {"type": "INTEGER"},
-        "reasoning": {"type": "STRING"},
-        "uncertainty": {"type": "BOOLEAN"},
-    },
-    "required": sorted(_RESULT_FIELDS),
-}
+)
+_REQUIRED_RESULT_FIELD_SET = frozenset(_REQUIRED_RESULT_FIELDS)
+_DEFENSE_EFFECT_TYPES = frozenset(
+    {"preventive", "restrictive", "detective", "recovery", "unrelated", "uncertain"}
+)
+_MITIGATION_LEVELS = frozenset({"none", "partial", "substantial", "complete"})
 
 
-_REQUIRED_RESULT_FIELDS = {
-    "attack_artifacts",
-    "defense_artifacts",
-    "shared_artifacts",
-    "remaining_attack_capability",
-    "residual_severity",
-    "reasoning",
-}
+def validate_reasoning_result(
+    result: dict[str, Any],
+    initial_severity: int,
+    context: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Validate structural schema and semantic calibration invariants for one reasoning result."""
+    if not isinstance(result, dict):
+        raise ValueError("Reasoning response must be a JSON object")
 
+    missing = _REQUIRED_RESULT_FIELD_SET.difference(result)
+    if missing:
+        raise ValueError(f"Reasoning response missing required fields: {', '.join(sorted(missing))}")
+    extra = set(result).difference(_REQUIRED_RESULT_FIELD_SET)
+    if extra:
+        raise ValueError(f"Reasoning response contains unexpected extra fields: {', '.join(sorted(extra))}")
 
-def _validate_artifact_list(value: Any, expected: list[str], field_name: str) -> list[str]:
-    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
-        raise ValueError(f"{field_name} must be a list of strings")
-    return [item.strip() for item in value if item.strip()]
-
-
-def validate_reasoning_result(result: Any, context: dict[str, object]) -> dict[str, object]:
-    if not isinstance(result, dict) or not _REQUIRED_RESULT_FIELDS.issubset(result):
-        raise ValueError("Reasoning response must contain all required fields")
-
-    normalized = {
-        "attack_artifacts": _validate_artifact_list(
-            result["attack_artifacts"], context["attack_artifacts"], "attack_artifacts"
-        ),
-        "defense_artifacts": _validate_artifact_list(
-            result["defense_artifacts"], context["defense_artifacts"], "defense_artifacts"
-        ),
-        "shared_artifacts": _validate_artifact_list(
-            result["shared_artifacts"], context["shared_artifacts"], "shared_artifacts"
-        ),
-    }
-    for field_name in ("remaining_attack_capability", "reasoning"):
+    normalized: dict[str, object] = {}
+    for field_name in ("attack_behavior", "coverage_reasoning", "remaining_attack_capability"):
         value = result[field_name]
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{field_name} must be a non-empty string")
         normalized[field_name] = value.strip()
 
+    raw_effect = result["defense_effect_type"]
+    if not isinstance(raw_effect, str) or raw_effect.strip() not in _DEFENSE_EFFECT_TYPES:
+        raise ValueError(
+            f"defense_effect_type must be one of: {', '.join(sorted(_DEFENSE_EFFECT_TYPES))}"
+        )
+    defense_effect_type = raw_effect.strip()
+    normalized["defense_effect_type"] = defense_effect_type
+
+    raw_mitigation = result["mitigation_level"]
+    if not isinstance(raw_mitigation, str) or raw_mitigation.strip() not in _MITIGATION_LEVELS:
+        raise ValueError(
+            f"mitigation_level must be one of: {', '.join(sorted(_MITIGATION_LEVELS))}"
+        )
+    mitigation_level = raw_mitigation.strip()
+    normalized["mitigation_level"] = mitigation_level
+
     residual_severity = result["residual_severity"]
-    initial_severity = context["initial_severity"]
     if type(residual_severity) is not int:
         raise ValueError("residual_severity must be an integer")
     if not 0 <= residual_severity <= initial_severity:
         raise ValueError("residual_severity must be between zero and initial severity")
     normalized["residual_severity"] = residual_severity
-    normalized["uncertainty"] = bool(result.get("uncertainty", False))
+
+    raw_factors = result["uncertainty_factors"]
+    if not isinstance(raw_factors, list) or any(
+        not isinstance(item, str) or not item.strip() for item in raw_factors
+    ):
+        raise ValueError("uncertainty_factors must be a list of non-empty strings")
+    uncertainty_factors = [item.strip() for item in raw_factors]
+    normalized["uncertainty_factors"] = uncertainty_factors
+
+    uncertainty = result["uncertainty"]
+    if type(uncertainty) is not bool:
+        raise ValueError("uncertainty must be a boolean")
+    normalized["uncertainty"] = uncertainty
+
+    # Rule A: Unrelated / Detective No-Reduction
+    if defense_effect_type in {"unrelated", "detective"} and residual_severity < initial_severity:
+        raise ValueError(
+            "A 'detective' or 'unrelated' defense does not prevent execution and must keep "
+            "residual_severity equal to initial_severity with mitigation_level='none'."
+        )
+
+    # Rule B: Ontology-Grounded Pure-Detect Guard
+    if (
+        context is not None
+        and context.get("defense_d3fend_tactic") == "Detect"
+        and set(context.get("defense_predicate_polarities", [])) == {"DETECTIVE"}
+        and residual_severity == 0
+        and initial_severity > 0
+    ):
+        raise ValueError(
+            "This defense is a purely observational D3FEND Detect control with only DETECTIVE "
+            "predicates; it cannot reduce residual_severity to 0."
+        )
+
+    # Rule C: mitigation_level vs residual_severity Alignment
+    if mitigation_level == "none" and residual_severity < initial_severity:
+        raise ValueError("mitigation_level is 'none', so residual_severity must equal initial_severity.")
+    if residual_severity == 0 and initial_severity > 0 and mitigation_level != "complete":
+        raise ValueError(
+            "residual_severity=0 requires mitigation_level='complete'; if residual capability "
+            "remains, set residual_severity >= 1."
+        )
+    if mitigation_level == "complete" and residual_severity > 1 and initial_severity > 1:
+        raise ValueError(
+            "mitigation_level='complete' conflicts with residual_severity > 1; adjust "
+            "mitigation_level to 'partial'/'substantial' or lower residual_severity."
+        )
+
+    # Rule D: Restrictive Partial Non-Zero Guard
+    if (
+        defense_effect_type == "restrictive"
+        and mitigation_level == "partial"
+        and residual_severity == 0
+        and initial_severity > 0
+    ):
+        raise ValueError(
+            "Partial restrictive mitigation leaves bypasses or residual paths and cannot set "
+            "residual_severity to 0."
+        )
+
+    # Rule E: Recovery Bound
+    if defense_effect_type == "recovery" and residual_severity < max(0, initial_severity - 1):
+        raise ValueError(
+            "A 'recovery' defense does not stop attack execution and may reduce "
+            "residual_severity by at most 1 level."
+        )
+
+    # Rule F: Uncertainty Self-Consistency
+    if bool(uncertainty_factors) != uncertainty:
+        raise ValueError("uncertainty must be true if and only if uncertainty_factors is non-empty.")
+
     return normalized
 
 
@@ -245,13 +309,14 @@ def estimate_residual_severity(
     client: JsonCompletionClient,
 ) -> dict[str, object]:
     context = build_assessment_context(graph, assessment)
-    schema = _bounded_reasoning_schema(int(context["initial_severity"]))
+    initial_severity = int(context["initial_severity"])
+    schema = _bounded_reasoning_schema(initial_severity)
     payload = dict(context)
     validated: dict[str, object] | None = None
     for attempt in range(2):
         result = client.complete_json(_REASONING_SYSTEM_PROMPT, payload, schema)
         try:
-            validated = validate_reasoning_result(result, context)
+            validated = validate_reasoning_result(result, initial_severity, context=context)
             break
         except ValueError as error:
             if attempt == 1:
@@ -259,7 +324,7 @@ def estimate_residual_severity(
             payload = dict(context)
             payload["validation_feedback"] = (
                 f"Previous response failed validation ({error}). "
-                f"residual_severity MUST be an integer in [0, {context['initial_severity']}]."
+                f"residual_severity MUST be an integer in [0, {initial_severity}]."
             )
     assert validated is not None
     residual = int(validated["residual_severity"])
@@ -270,7 +335,11 @@ def estimate_residual_severity(
     graph.set((assessment, RS.assessmentStatus, Literal("ASSESSED")))
     graph.set((assessment, RS.assessmentSource, Literal(str(context.get("assessment_source", "D3FEND_ONTOLOGY")))))
     graph.set((assessment, RS.d3fendLookupStatus, Literal(str(context.get("d3fend_lookup_status", "FOUND")))))
-    graph.set((assessment, RS.uncertainty, Literal(bool(validated.get("uncertainty", False)), datatype=XSD.boolean)))
+    graph.set((assessment, RS.attackBehavior, Literal(str(validated["attack_behavior"]))))
+    graph.set((assessment, RS.defenseEffectType, Literal(str(validated["defense_effect_type"]))))
+    graph.set((assessment, RS.mitigationLevel, Literal(str(validated["mitigation_level"]))))
+    graph.set((assessment, RS.uncertainty, Literal(bool(validated["uncertainty"]), datatype=XSD.boolean)))
+    graph.set((assessment, RS.uncertaintyFactors, Literal(json.dumps(validated["uncertainty_factors"]))))
     graph.add((assessment, RS.remainingAttackCapability, Literal(validated["remaining_attack_capability"])))
-    graph.add((assessment, RS.reasoning, Literal(validated["reasoning"])))
+    graph.add((assessment, RS.reasoning, Literal(validated["coverage_reasoning"])))
     return validated

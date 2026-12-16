@@ -132,12 +132,13 @@ def test_3tier_resolution_and_subclass_closure(tmp_path):
                 return {"attack_artifacts": ["Executable File"]}
             self.reasoning_payloads.append(payload)
             return {
-                "attack_artifacts": payload["attack_artifacts"],
-                "defense_artifacts": payload["defense_artifacts"],
-                "shared_artifacts": payload["shared_artifacts"],
+                "attack_behavior": "Attack targets files or binaries.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Evaluated with 3-tier artifacts.",
                 "remaining_attack_capability": "Partial mitigation.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "Evaluated with 3-tier artifacts.",
+                "uncertainty_factors": [],
                 "uncertainty": False,
             }
 
@@ -361,12 +362,13 @@ def test_persists_tier1_and_tier2_artifacts_and_action_tags_separately(tmp_path)
             if "Infer attack-side" in system_prompt:
                 return {"attack_artifacts": ["Executable File"]}
             return {
-                "attack_artifacts": payload["attack_artifacts"],
-                "defense_artifacts": payload["defense_artifacts"],
-                "shared_artifacts": payload["shared_artifacts"],
+                "attack_behavior": "Attack targets files or binaries.",
+                "defense_effect_type": "restrictive",
+                "coverage_reasoning": "Evaluated.",
                 "remaining_attack_capability": "Partial mitigation.",
+                "mitigation_level": "partial",
                 "residual_severity": 1,
-                "reasoning": "Evaluated.",
+                "uncertainty_factors": [],
                 "uncertainty": False,
             }
 

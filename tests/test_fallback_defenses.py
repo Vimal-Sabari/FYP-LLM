@@ -75,36 +75,39 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
                 assert payload["d3fend_lookup_status"] == "FOUND"
                 assert payload["assessment_source"] == "D3FEND_ONTOLOGY"
                 return {
-                    "attack_artifacts": ["File"],
-                    "defense_artifacts": ["File"],
-                    "shared_artifacts": ["File"],
+                    "attack_behavior": "Modifies or deletes critical files.",
+                    "defense_effect_type": "restrictive",
+                    "coverage_reasoning": "D3FEND-grounded mitigation on File artifact.",
                     "remaining_attack_capability": "File encryption partially protects data confidentiality.",
+                    "mitigation_level": "partial",
                     "residual_severity": 1,
-                    "reasoning": "D3FEND-grounded mitigation on File artifact.",
+                    "uncertainty_factors": [],
                     "uncertainty": False,
                 }
             elif defense_name == "Data Backup":
                 assert payload["d3fend_lookup_status"] == "NOT_FOUND"
                 assert payload["assessment_source"] == "DEFENSE_NAME_FALLBACK"
                 return {
-                    "attack_artifacts": ["File"],
-                    "defense_artifacts": [],
-                    "shared_artifacts": [],
-                    "remaining_attack_capability": "Attacker can delete original files, but backups allow full recovery.",
-                    "residual_severity": 0,
-                    "reasoning": "Data Backup allows complete file restoration mitigating file deletion severity.",
+                    "attack_behavior": "Modifies or deletes critical files.",
+                    "defense_effect_type": "recovery",
+                    "coverage_reasoning": "Data Backup allows restoration after file deletion, reducing impact by 1.",
+                    "remaining_attack_capability": "Attacker can delete original files, though backups allow recovery.",
+                    "mitigation_level": "partial",
+                    "residual_severity": 1,
+                    "uncertainty_factors": [],
                     "uncertainty": False,
                 }
             else:  # Custom Unknown Control X
                 assert payload["d3fend_lookup_status"] == "NOT_FOUND"
                 assert payload["assessment_source"] == "DEFENSE_NAME_FALLBACK"
                 return {
-                    "attack_artifacts": ["File"],
-                    "defense_artifacts": [],
-                    "shared_artifacts": [],
+                    "attack_behavior": "Modifies or deletes critical files.",
+                    "defense_effect_type": "uncertain",
+                    "coverage_reasoning": "Mechanism of Custom Unknown Control X is ambiguous and insufficient to verify.",
                     "remaining_attack_capability": "Full file deletion capability remains unmitigated.",
+                    "mitigation_level": "none",
                     "residual_severity": 2,
-                    "reasoning": "Mechanism of Custom Unknown Control X is ambiguous and insufficient to verify.",
+                    "uncertainty_factors": ["Defense absent from D3FEND and mechanism unknown."],
                     "uncertainty": True,
                 }
 
@@ -140,7 +143,7 @@ def test_d3fend_fallback_defense_evaluated_with_proper_status_and_uncertainty(tm
     assert rows[1]["D3FEND_ID"] == ""
     assert rows[1]["D3FEND_Lookup_Status"] == "NOT_FOUND"
     assert rows[1]["Assessment_Source"] == "DEFENSE_NAME_FALLBACK"
-    assert rows[1]["Residual_Severity"] == "0"
+    assert rows[1]["Residual_Severity"] == "1"
     assert rows[1]["Uncertainty"] == "False"
 
     # Row 3: NOT_FOUND in D3FEND, ambiguous mechanism flagged with Uncertainty == True
