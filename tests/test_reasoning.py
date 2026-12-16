@@ -462,3 +462,32 @@ def test_retries_twice_and_applies_deterministic_uncertainty_floor(tmp_path):
     assert str(graph.value(assessment, RS.uncertainty)).lower() == "true"
     factors = json.loads(str(graph.value(assessment, RS.uncertaintyFactors)))
     assert len(factors) == 2
+
+
+def test_rule_f_retry_receives_targeted_uncertainty_feedback(tmp_path):
+    graph, assessment = _assessment_graph(tmp_path)
+
+    class RuleFRetryClient:
+        def __init__(self):
+            self.calls = 0
+
+        def complete_json(self, system_prompt, payload, response_schema):
+            self.calls += 1
+            if self.calls == 1:
+                return _valid_result(
+                    uncertainty_factors=["Missing API filter."],
+                    uncertainty=False,
+                )
+            feedback = payload["validation_feedback"]
+            assert "uncertainty=False" in feedback
+            assert "uncertainty_factors=['Missing API filter.']" in feedback
+            assert "residual_severity MUST be" not in feedback
+            return _valid_result(
+                uncertainty_factors=["Missing API filter."],
+                uncertainty=True,
+            )
+
+    client = RuleFRetryClient()
+    result = estimate_residual_severity(graph, assessment, client)
+    assert client.calls == 2
+    assert result["uncertainty"] is True

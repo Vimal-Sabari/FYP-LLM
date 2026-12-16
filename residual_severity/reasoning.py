@@ -303,6 +303,31 @@ def _bounded_reasoning_schema(initial_severity: int) -> dict[str, object]:
     }
 
 
+def _build_validation_feedback(error: ValueError, result: Any, initial_severity: int) -> str:
+    """Build targeted repair instructions showing the model its offending field values."""
+    if not isinstance(result, dict):
+        return (
+            f"Previous response failed validation ({error}). "
+            f"Return a valid JSON object matching the schema with residual_severity in [0, {initial_severity}]."
+        )
+    message = str(error)
+    if "uncertainty" in message:
+        return (
+            f"Previous response failed validation ({error}). "
+            f"You returned uncertainty={result.get('uncertainty')!r} with "
+            f"uncertainty_factors={result.get('uncertainty_factors')!r}. "
+            "Since uncertainty_factors is non-empty, you MUST set uncertainty=true "
+            "(or set uncertainty_factors=[] if uncertainty=false)."
+        )
+    return (
+        f"Previous response failed validation ({error}). "
+        f"You returned residual_severity={result.get('residual_severity')!r}, "
+        f"defense_effect_type={result.get('defense_effect_type')!r}, "
+        f"mitigation_level={result.get('mitigation_level')!r}. "
+        f"residual_severity MUST be an integer in [0, {initial_severity}]."
+    )
+
+
 def estimate_residual_severity(
     graph: Graph,
     assessment: URIRef,
@@ -324,9 +349,8 @@ def estimate_residual_severity(
             if attempt >= max_retries:
                 raise
             payload = dict(context)
-            payload["validation_feedback"] = (
-                f"Previous response failed validation ({error}). "
-                f"residual_severity MUST be an integer in [0, {initial_severity}]."
+            payload["validation_feedback"] = _build_validation_feedback(
+                error, result, initial_severity
             )
     assert validated is not None
 
